@@ -20,3 +20,18 @@ export class MarkAttendanceDto {
   @IsString()
   note?: string
 }
+
+/** Пропуски класса за период — для «н» в журнале оценок. */
+export class AbsencesQueryDto {
+  @ApiProperty()
+  @IsString()
+  groupId!: string
+
+  @ApiProperty({ description: 'YYYY-MM-DD' })
+  @IsDateString()
+  from!: string
+
+  @ApiProperty({ description: 'YYYY-MM-DD' })
+  @IsDateString()
+  to!: string
+}

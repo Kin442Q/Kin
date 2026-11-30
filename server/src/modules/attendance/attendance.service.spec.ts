@@ -140,6 +140,53 @@ describe('AttendanceService', () => {
     })
   })
 
+  describe('listAbsences — пропуски класса для журнала', () => {
+    const period = { groupId: 'g1', from: '2026-11-01', to: '2026-11-30' }
+
+    beforeEach(() => {
+      prisma.group.findUnique.mockResolvedValue({ id: 'g1', kindergartenId: 'k1' })
+      prisma.attendance.findMany.mockResolvedValue([])
+    })
+
+    it('учитель своего класса: только этот класс, период, без «присутствует»', async () => {
+      await service.listAbsences(teacherK1, period)
+
+      expect(prisma.attendance.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            groupId: 'g1',
+            date: { gte: new Date('2026-11-01'), lte: new Date('2026-11-30') },
+            status: { not: 'PRESENT' },
+          },
+          select: { studentId: true, date: true, status: true },
+        }),
+      )
+    })
+
+    it('учителю чужой класс — 403, отметки не читаются', async () => {
+      prisma.group.findUnique.mockResolvedValue({ id: 'g999', kindergartenId: 'k1' })
+      await expect(service.listAbsences(teacherK1, { ...period, groupId: 'g999' })).rejects.toThrow(ForbiddenException)
+      expect(prisma.attendance.findMany).not.toHaveBeenCalled()
+    })
+
+    it('класс другой школы — 403 даже администратору', async () => {
+      prisma.group.findUnique.mockResolvedValue({ id: 'g1', kindergartenId: 'k2' })
+      await expect(service.listAbsences(adminK1, period)).rejects.toThrow(ForbiddenException)
+      expect(prisma.attendance.findMany).not.toHaveBeenCalled()
+    })
+
+    it('нет такого класса — 404', async () => {
+      prisma.group.findUnique.mockResolvedValue(null)
+      await expect(service.listAbsences(adminK1, period)).rejects.toThrow(NotFoundException)
+    })
+
+    it('администратор и директор читают класс своей школы', async () => {
+      await service.listAbsences(adminK1, period)
+      await service.listAbsences({ ...adminK1, role: 'SUPER_ADMIN' }, period)
+      expect(prisma.attendance.findMany).toHaveBeenCalledTimes(2)
+    })
+  })
+
   describe('mark', () => {
     const dto = {
       studentId: 's1',

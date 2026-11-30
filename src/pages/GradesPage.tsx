@@ -28,6 +28,7 @@ import dayjs from 'dayjs'
 import { SP, SproutPageHeader, SproutCard, SproutEmpty } from '../components/sprout'
 import { useDataStore } from '../store/dataStore'
 import { useAuthStore } from '../store/authStore'
+import { useFeature } from '../hooks/useFeature'
 import { termsApi, type TermDto } from '../api/termsApi'
 import { termGradesApi, type TermGradeItem } from '../api/termGradesApi'
 import TermGradeModal from '../components/TermGradeModal'
@@ -131,6 +132,19 @@ export default function GradesPage() {
   const [attendanceMap, setAttendanceMap] = useState<
     Record<string, Record<string, string>>
   >({})
+  // «Не был» учитель ставит прямо из журнала; это отметка посещаемости на весь день.
+  const attendanceOn = useFeature('attendance')
+  const canMarkAbsent = canGrade && attendanceOn
+  // После своей отметки перечитываем посещаемость: ранний ответ не должен её затереть.
+  const [attendanceVersion, setAttendanceVersion] = useState(0)
+  const [marking, setMarking] = useState(false)
+  // Клетка с «н» / «б» / «у», по которой нажали, чтобы убрать отметку.
+  const [absentTarget, setAbsentTarget] = useState<{
+    studentId: string
+    studentName: string
+    date: string
+    status: string
+  } | null>(null)
 
   // Колонки-даты, добавленные вручную кнопкой «+ урок».
   const [extraDates, setExtraDates] = useState<string[]>([])
@@ -157,6 +171,7 @@ export default function GradesPage() {
   } | null>(null)
   const [form] = Form.useForm()
   const [saving, setSaving] = useState(false)
+  const modalDate = Form.useWatch('date', form) as dayjs.Dayjs | undefined
 
   const journalRef = useRef<HTMLDivElement>(null)
 
@@ -438,7 +453,7 @@ export default function GradesPage() {
       cancelled = true
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeGroupId, colsKey])
+  }, [activeGroupId, colsKey, attendanceVersion])
 
   const absentStatusOf = (studentId: string, date: string): string | null => {
     const s = attendanceMap[studentId]?.[date]
@@ -503,6 +518,44 @@ export default function GradesPage() {
     } finally {
       setSaving(false)
     }
+  }
+
+  const markAttendance = async (studentId: string, date: string, status: 'ABSENT' | 'PRESENT') => {
+    try {
+      setMarking(true)
+      await http.post('/v1/attendance/mark', { studentId, date, status })
+      setAttendanceMap((prev) => ({ ...prev, [studentId]: { ...prev[studentId], [date]: status } }))
+      addLessonDate(date)
+      setAttendanceVersion((v) => v + 1)
+      message.success(status === 'ABSENT' ? uiText("Отмечено: не был") : uiText("Отметка убрана"))
+      return true
+    } catch (e: any) {
+      message.error(e?.response?.data?.message || uiText("Не удалось отметить"))
+      return false
+    } finally {
+      setMarking(false)
+    }
+  }
+
+  // Почему «не был» на выбранную в окне дату поставить нельзя (null — можно).
+  const modalDay = modalDate ? modalDate.format('YYYY-MM-DD') : null
+  const absentBlockReason =
+    !editing || !modalDate || !modalDay
+      ? null
+      : modalDate.isAfter(dayjs(), 'day')
+        ? uiText("«Не был» нельзя поставить на будущий день.")
+        : gradesByStudentDate[editing.studentId]?.[modalDay]?.length
+          ? uiText("За этот день уже есть оценка, поэтому «не был» поставить нельзя.")
+          : null
+
+  const markAbsentFromModal = async () => {
+    if (!editing || !modalDay || absentBlockReason) return
+    if (await markAttendance(editing.studentId, modalDay, 'ABSENT')) setEditing(null)
+  }
+
+  const clearAbsentMark = async () => {
+    if (!absentTarget) return
+    if (await markAttendance(absentTarget.studentId, absentTarget.date, 'PRESENT')) setAbsentTarget(null)
   }
 
   const removeGrade = async (g: GradeDto) => {
@@ -799,6 +852,15 @@ export default function GradesPage() {
                     </div>
                   )}
 
+                  {canMarkAbsent && (
+                    <Text
+                      type="secondary"
+                      style={{ display: 'block', fontSize: 12, marginBottom: 10 }}
+                    >
+                      {uiText("Чтобы отметить «не был», нажмите на клетку ученика. Чтобы убрать отметку, нажмите на «н».")}
+                    </Text>
+                  )}
+
                   {visibleChildren.length === 0 ? (
                     <Empty
                       description={uiText("Учеников не найдено")}
@@ -955,9 +1017,19 @@ export default function GradesPage() {
                                     <td
                                       key={d}
                                       className="gj-cell"
-                                      style={mark ? { cursor: 'not-allowed' } : canGrade ? undefined : { cursor: 'default' }}
+                                      data-date={d}
+                                      style={
+                                        mark
+                                          ? { cursor: canMarkAbsent ? 'pointer' : 'not-allowed' }
+                                          : canGrade ? undefined : { cursor: 'default' }
+                                      }
                                       onClick={() => {
-                                        if (mark) return
+                                        if (mark) {
+                                          if (canMarkAbsent) {
+                                            setAbsentTarget({ studentId: c.id, studentName: fullName, date: d, status: absent! })
+                                          }
+                                          return
+                                        }
                                         openAdd(c.id, fullName, d)
                                       }}
                                     >
@@ -1000,7 +1072,11 @@ export default function GradesPage() {
                                         <span
                                           className="gj-absent"
                                           style={{ color: mark.color }}
-                                          title={uiText("{0} — оценку поставить нельзя", mark.label)}
+                                          title={
+                                            canMarkAbsent
+                                              ? uiText("{0} — нажмите, чтобы убрать отметку", mark.label)
+                                              : uiText("{0} — оценку поставить нельзя", mark.label)
+                                          }
                                         >
                                           {mark.ch}
                                         </span>
@@ -1066,6 +1142,23 @@ export default function GradesPage() {
         cancelText={uiText("Отмена")}
         confirmLoading={saving}
         destroyOnClose
+        footer={(_, { OkBtn, CancelBtn }) => (
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'flex-end' }}>
+            {canMarkAbsent && (
+              <Button
+                danger
+                onClick={markAbsentFromModal}
+                loading={marking}
+                disabled={!!absentBlockReason}
+                style={{ marginRight: 'auto' }}
+              >
+                {uiText("Не был («н»)")}
+              </Button>
+            )}
+            <CancelBtn />
+            <OkBtn />
+          </div>
+        )}
       >
         <Form layout="vertical" form={form}>
           <Row gutter={12}>
@@ -1096,6 +1189,36 @@ export default function GradesPage() {
             <Input.TextArea rows={2} placeholder={uiText("За что")} />
           </Form.Item>
         </Form>
+        {canMarkAbsent && (
+          <Text type="secondary" style={{ fontSize: 12 }}>
+            {absentBlockReason ??
+              (modalDate?.isSame(dayjs(), 'day')
+                ? uiText("«Не был» ставится на весь день. Это сегодня, поэтому родитель получит уведомление.")
+                : uiText("«Не был» ставится на весь день: отметку увидят по всем предметам и родитель."))}
+          </Text>
+        )}
+      </Modal>
+
+      <Modal
+        title={
+          absentTarget
+            ? `${absentTarget.studentName} · ${dayjs(absentTarget.date).format('DD.MM.YYYY')}`
+            : ''
+        }
+        open={!!absentTarget}
+        onCancel={() => setAbsentTarget(null)}
+        onOk={clearAbsentMark}
+        okText={uiText("Убрать отметку")}
+        cancelText={uiText("Отмена")}
+        confirmLoading={marking}
+        destroyOnClose
+      >
+        <p style={{ marginTop: 0 }}>
+          <b>{absentTarget ? (ABSENT_MARK[absentTarget.status] ?? ABSENT_MARK.ABSENT).label : ''}</b>
+        </p>
+        <Text type="secondary">
+          {uiText("Если убрать отметку, ученик будет считаться присутствующим весь этот день. После этого можно поставить оценку.")}
+        </Text>
       </Modal>
     </div>
   )

@@ -17,6 +17,8 @@ import { motion } from 'framer-motion'
 import { SP, SproutPageHeader } from '../../components/sprout'
 import KidSwitcher from '../../components/parent/KidSwitcher'
 import TermGradesCard from '../../components/TermGradesCard'
+import AbsencesCard from '../../components/AbsencesCard'
+import { schoolYearStart } from '../../lib/schoolYear'
 import type { StudentTermReport } from '../../api/termGradesApi'
 import {
   parentApi,
@@ -24,6 +26,7 @@ import {
   type ParentGrade,
   type ParentGradeStats,
   type ParentHomework,
+  type AttendanceDay,
 } from '../../api/parentApi'
 import { STATUS_COLOR, STATUS_LABEL } from '../../api/schoolApi'
 
@@ -52,6 +55,7 @@ export default function ParentGradesPage() {
   const [stats, setStats] = useState<ParentGradeStats[]>([])
   const [homework, setHomework] = useState<ParentHomework[]>([])
   const [termReport, setTermReport] = useState<StudentTermReport | null>(null)
+  const [attendance, setAttendance] = useState<AttendanceDay[] | null>(null)
   const [tab, setTab] = useState<'grades' | 'homework'>('grades')
   const [loading, setLoading] = useState(true)
 
@@ -73,18 +77,22 @@ export default function ParentGradesPage() {
     if (!activeKidId) return
     setLoading(true)
     setTermReport(null)
+    setAttendance(null)
     Promise.all([
       parentApi.grades(activeKidId),
       parentApi.gradeStats(activeKidId),
       parentApi.homework(activeKidId),
       // Раздел периодов у школы может быть выключен — тогда просто без итогов.
       parentApi.termGrades(activeKidId).catch(() => null),
+      // То же с посещаемостью: без раздела — без пропусков.
+      parentApi.attendance(activeKidId, schoolYearStart(), dayjs().format('YYYY-MM-DD')).catch(() => null),
     ])
-      .then(([g, s, h, t]) => {
+      .then(([g, s, h, t, a]) => {
         setGrades(g)
         setStats(s)
         setHomework(h)
         setTermReport(t)
+        setAttendance(a)
       })
       .catch((e) =>
         message.error(e?.response?.data?.message || uiText("Ошибка")),
@@ -126,6 +134,7 @@ export default function ParentGradesPage() {
           transition={{ duration: 0.2 }}
         >
           <TermGradesCard key={activeKidId} report={termReport} />
+          <AbsencesCard items={attendance} />
 
           {stats.length > 0 && (
             <Card

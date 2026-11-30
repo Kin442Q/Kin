@@ -6,6 +6,12 @@
 import { http } from './http'
 import type { StudentTermReport } from './termGradesApi'
 
+/** Отметка посещаемости за день (дата приходит как UTC-полночь). */
+export interface AttendanceDay {
+  date: string
+  status: 'PRESENT' | 'ABSENT' | 'SICK' | 'VACATION'
+}
+
 export interface ParentKid {
   id: string
   firstName: string
@@ -146,6 +152,11 @@ export const parentApi = {
   homework: (kidId: string) =>
     http
       .get<ParentHomework[]>(`/v1/parent/kids/${kidId}/homework`)
+      .then((r) => r.data),
+  /** Отметки посещаемости ребёнка за период. */
+  attendance: (kidId: string, from: string, to: string) =>
+    http
+      .get<AttendanceDay[]>(`/v1/parent/kids/${kidId}/attendance`, { params: { from, to } })
       .then((r) => r.data),
   /** Итоги четвертей: поставил учитель или расчётные. */
   termGrades: (kidId: string) =>

@@ -1,6 +1,7 @@
 import { localizeCopy } from '../i18n/uiText'
 import { http } from './http'
 import type { StudentTermReport } from './termGrades'
+import type { AttendanceDay } from './attendance'
 
 /* ============================================================
    Кабинет ученика (/v1/student/*) и статусы домашних заданий.
@@ -96,6 +97,9 @@ export const studentApi = {
       )
       .then((r) => r.data),
   grades: () => http.get<StudentGrades>('/v1/student/grades').then((r) => r.data),
+  /** Мои пропуски за период. */
+  absences: (from: string) =>
+    http.get<AttendanceDay[]>('/v1/student/absences', { params: { from } }).then((r) => r.data),
   /** Итоги четвертей: поставил учитель или расчётные. */
   termGrades: () => http.get<StudentTermReport>('/v1/student/term-grades').then((r) => r.data),
   schedule: () =>

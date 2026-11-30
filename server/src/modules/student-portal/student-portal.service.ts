@@ -157,6 +157,28 @@ export class StudentPortalService {
     return buildStudentTermReport(this.prisma, s)
   }
 
+  /** Мои пропуски (всё, кроме «присутствует»), свежие сверху. */
+  async absences(user: AuthUser, params: { from?: string; to?: string }) {
+    const s = await this.me(user)
+    return this.prisma.attendance.findMany({
+      where: {
+        studentId: s.id,
+        status: { not: 'PRESENT' },
+        ...(params.from || params.to
+          ? {
+              date: {
+                ...(params.from ? { gte: new Date(params.from) } : {}),
+                ...(params.to ? { lte: new Date(params.to) } : {}),
+              },
+            }
+          : {}),
+      },
+      orderBy: { date: 'desc' },
+      take: 300,
+      select: { date: true, status: true },
+    })
+  }
+
   async schedule(user: AuthUser) {
     const s = await this.me(user)
     return this.prisma.scheduleItem.findMany({

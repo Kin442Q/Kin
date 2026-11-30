@@ -25,12 +25,16 @@ import {
 import { themedStyles } from '../theme/themedStyles'
 import { notifyError } from '../lib/notify'
 import TermGradesBlock from '../components/TermGradesBlock'
+import AbsencesBlock from '../components/AbsencesBlock'
+import { schoolYearStart } from '../lib/schoolYear'
+import type { AttendanceDay } from '../api/attendance'
 import type { StudentTermReport } from '../api/termGrades'
 /** Оценки и домашние задания ребёнка: средний балл, предметы с последними оценками. */
 export default function ParentGradesScreen() {
   const user = useAuthStore((s) => s.user)
   const showHomework = hasFeature(user, 'homework')
   const showTerms = hasFeature(user, 'terms')
+  const showAttendance = hasFeature(user, 'attendance')
 
   const [kids, setKids] = useState<KidDto[]>([])
   const [activeKidId, setActiveKidId] = useState<string | null>(null)
@@ -39,6 +43,8 @@ export default function ParentGradesScreen() {
   const [homework, setHomework] = useState<ParentHomeworkDto[]>([])
   // Итоги четвертей; вместе с id ребёнка, чтобы не показать итоги другого
   const [termReport, setTermReport] = useState<{ kidId: string; report: StudentTermReport } | null>(null)
+  // Пропуски — тоже вместе с id ребёнка
+  const [attendance, setAttendance] = useState<{ kidId: string; items: AttendanceDay[] } | null>(null)
   const [tab, setTab] = useState<'grades' | 'homework'>('grades')
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
@@ -58,24 +64,28 @@ export default function ParentGradesScreen() {
   const loadData = useCallback(async () => {
     if (!activeKidId) return
     try {
-      const [g, s, h, t] = await Promise.all([
+      const [g, s, h, t, a] = await Promise.all([
         parentApi.grades(activeKidId),
         parentApi.gradeStats(activeKidId),
         showHomework ? parentApi.homework(activeKidId).catch(() => [] as ParentHomeworkDto[]) : Promise.resolve([] as ParentHomeworkDto[]),
         // Раздел периодов у школы может быть выключен — тогда просто без итогов
         showTerms ? parentApi.termGrades(activeKidId).catch(() => null) : Promise.resolve(null),
+        showAttendance
+          ? parentApi.attendance(activeKidId, schoolYearStart(), dayjs().format('YYYY-MM-DD')).catch(() => null)
+          : Promise.resolve(null),
       ])
       setGrades(g)
       setStats(s)
       setHomework(h)
       setTermReport(t ? { kidId: activeKidId, report: t } : null)
+      setAttendance(a ? { kidId: activeKidId, items: a } : null)
     } catch (e: any) {
       notifyError(e)
     } finally {
       setLoading(false)
       setRefreshing(false)
     }
-  }, [activeKidId, showHomework, showTerms])
+  }, [activeKidId, showHomework, showTerms, showAttendance])
 
   useEffect(() => {
     loadKids()
@@ -192,6 +202,7 @@ export default function ParentGradesScreen() {
             </View>
 
             <TermGradesBlock key={kid.id} report={termReport?.kidId === kid.id ? termReport.report : null} />
+            <AbsencesBlock key={`absences-${kid.id}`} items={attendance?.kidId === kid.id ? attendance.items : null} />
 
             {rows.length === 0 ? (
               <EmptyState title={uiText("Оценок пока нет")} hint={uiText("Они появятся здесь, как только учитель поставит первую.")} />

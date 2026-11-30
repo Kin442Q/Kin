@@ -23,6 +23,9 @@ import { studentApi, type StudentGrades } from '../api/student'
 import { themedStyles } from '../theme/themedStyles'
 import { notifyError } from '../lib/notify'
 import TermGradesBlock from '../components/TermGradesBlock'
+import AbsencesBlock from '../components/AbsencesBlock'
+import { schoolYearStart } from '../lib/schoolYear'
+import type { AttendanceDay } from '../api/attendance'
 import type { StudentTermReport } from '../api/termGrades'
 const TYPE_LABEL: Record<string, string> = localizeCopy({
   CLASSWORK: 'Классная',
@@ -37,18 +40,22 @@ const TYPE_LABEL: Record<string, string> = localizeCopy({
 export default function StudentGradesScreen() {
   const [data, setData] = useState<StudentGrades | null>(null)
   const [termReport, setTermReport] = useState<StudentTermReport | null>(null)
+  const [absences, setAbsences] = useState<AttendanceDay[] | null>(null)
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
 
   const load = useCallback(async () => {
     try {
-      const [grades, terms] = await Promise.all([
+      const [grades, terms, missed] = await Promise.all([
         studentApi.grades(),
         // Раздел периодов у школы может быть выключен — тогда просто без итогов
         studentApi.termGrades().catch(() => null),
+        // То же с посещаемостью: без раздела — без пропусков
+        studentApi.absences(schoolYearStart()).catch(() => null),
       ])
       setData(grades)
       setTermReport(terms)
+      setAbsences(missed)
     } catch (e: any) {
       notifyError(e, uiText("Не удалось загрузить оценки"))
     } finally {
@@ -114,16 +121,19 @@ export default function StudentGradesScreen() {
         />
 
         {items.length === 0 ? (
-          termReport?.terms.length ? (
-            // Итоги четвертей уже есть (учитель поставил без текущих оценок) — «оценок нет» не пишем
-            <TermGradesBlock report={termReport} />
-          ) : (
-            <EmptyState
-              icon={<GraduationCap size={34} color={colors.muted} />}
-              title={uiText("Оценок пока нет")}
-              hint={uiText("Они появятся здесь, когда учитель их выставит")}
-            />
-          )
+          <>
+            {termReport?.terms.length ? (
+              // Итоги четвертей уже есть (учитель поставил без текущих оценок) — «оценок нет» не пишем
+              <TermGradesBlock report={termReport} />
+            ) : (
+              <EmptyState
+                icon={<GraduationCap size={34} color={colors.muted} />}
+                title={uiText("Оценок пока нет")}
+                hint={uiText("Они появятся здесь, когда учитель их выставит")}
+              />
+            )}
+            <AbsencesBlock items={absences} />
+          </>
         ) : (
           <>
             <GradientView from="#12898A" to="#075B5D" style={[styles.avgCard, shadow.lg]}>
@@ -139,6 +149,7 @@ export default function StudentGradesScreen() {
             </GradientView>
 
             <TermGradesBlock report={termReport} />
+            <AbsencesBlock items={absences} />
 
             {averages.map((a) => {
               const marks = (marksBySubject.get(a.subject.id) ?? []).slice(-6)
