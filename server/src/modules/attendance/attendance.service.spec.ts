@@ -98,6 +98,95 @@ describe('AttendanceService', () => {
     })
   })
 
+  describe('директор школы только смотрит', () => {
+    const directorK1: AuthUser = { ...adminK1, sub: 'dir', role: 'SUPER_ADMIN' }
+
+    it.each(['PRESENT', 'ABSENT', 'SICK', 'VACATION'] as const)(
+      '403 на отметку %s: ничего не читаем, не пишем и родителей не беспокоим',
+      async (status) => {
+        await expect(
+          service.mark(directorK1, { studentId: 's1', date: '2026-05-14', status }),
+        ).rejects.toThrow(new ForbiddenException('Директор только просматривает посещаемость'))
+
+        expect(prisma.student.findUnique).not.toHaveBeenCalled()
+        expect(prisma.attendance.upsert).not.toHaveBeenCalled()
+        expect(noticeQ.add).not.toHaveBeenCalled()
+        expect(noticeQ.getJob).not.toHaveBeenCalled()
+      },
+    )
+
+    it('журнал по всей своей школе директор читает', async () => {
+      prisma.attendance.findMany.mockResolvedValue([])
+      await service.listByDay(directorK1, { date: '2026-05-14', groupId: 'g999' })
+
+      expect(prisma.attendance.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({ groupId: 'g999', student: { kindergartenId: 'k1' } }),
+        }),
+      )
+    })
+
+    it.each([
+      ['учитель класса', teacherK1],
+      ['администратор школы', adminK1],
+      ['владелец платформы (SUPER_ADMIN без школы)', { ...directorK1, kindergartenId: null }],
+    ])('%s отмечает как раньше', async (_who, user) => {
+      prisma.student.findUnique.mockResolvedValue({ id: 's1', groupId: 'g1', kindergartenId: 'k1' })
+      prisma.attendance.upsert.mockResolvedValue({ id: 'a1' })
+
+      await service.mark(user, { studentId: 's1', date: '2026-05-14', status: 'ABSENT' })
+
+      expect(prisma.attendance.upsert).toHaveBeenCalled()
+    })
+  })
+
+  describe('listAbsences — пропуски класса для журнала', () => {
+    const period = { groupId: 'g1', from: '2026-11-01', to: '2026-11-30' }
+
+    beforeEach(() => {
+      prisma.group.findUnique.mockResolvedValue({ id: 'g1', kindergartenId: 'k1' })
+      prisma.attendance.findMany.mockResolvedValue([])
+    })
+
+    it('учитель своего класса: только этот класс, период, без «присутствует»', async () => {
+      await service.listAbsences(teacherK1, period)
+
+      expect(prisma.attendance.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            groupId: 'g1',
+            date: { gte: new Date('2026-11-01'), lte: new Date('2026-11-30') },
+            status: { not: 'PRESENT' },
+          },
+          select: { studentId: true, date: true, status: true },
+        }),
+      )
+    })
+
+    it('учителю чужой класс — 403, отметки не читаются', async () => {
+      prisma.group.findUnique.mockResolvedValue({ id: 'g999', kindergartenId: 'k1' })
+      await expect(service.listAbsences(teacherK1, { ...period, groupId: 'g999' })).rejects.toThrow(ForbiddenException)
+      expect(prisma.attendance.findMany).not.toHaveBeenCalled()
+    })
+
+    it('класс другой школы — 403 даже администратору', async () => {
+      prisma.group.findUnique.mockResolvedValue({ id: 'g1', kindergartenId: 'k2' })
+      await expect(service.listAbsences(adminK1, period)).rejects.toThrow(ForbiddenException)
+      expect(prisma.attendance.findMany).not.toHaveBeenCalled()
+    })
+
+    it('нет такого класса — 404', async () => {
+      prisma.group.findUnique.mockResolvedValue(null)
+      await expect(service.listAbsences(adminK1, period)).rejects.toThrow(NotFoundException)
+    })
+
+    it('администратор и директор читают класс своей школы', async () => {
+      await service.listAbsences(adminK1, period)
+      await service.listAbsences({ ...adminK1, role: 'SUPER_ADMIN' }, period)
+      expect(prisma.attendance.findMany).toHaveBeenCalledTimes(2)
+    })
+  })
+
   describe('mark', () => {
     const dto = {
       studentId: 's1',

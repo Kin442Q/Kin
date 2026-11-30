@@ -62,6 +62,27 @@ describe('StudentPortalService', () => {
     })
   })
 
+  describe('absences', () => {
+    it('только свои пропуски: id из токена, без «присутствует», свежие сверху', async () => {
+      prisma.attendance.findMany.mockResolvedValue([])
+      await service.absences(studentUser, {})
+
+      const arg = prisma.attendance.findMany.mock.calls[0][0]
+      expect(arg.where).toEqual({ studentId: 'st1', status: { not: 'PRESENT' } })
+      expect(arg.orderBy).toEqual({ date: 'desc' })
+      expect(arg.select).toEqual({ date: true, status: true })
+    })
+
+    it('период сужает выборку', async () => {
+      prisma.attendance.findMany.mockResolvedValue([])
+      await service.absences(studentUser, { from: '2026-09-01', to: '2026-11-30' })
+      expect(prisma.attendance.findMany.mock.calls[0][0].where.date).toEqual({
+        gte: new Date('2026-09-01'),
+        lte: new Date('2026-11-30'),
+      })
+    })
+  })
+
   describe('homework', () => {
     it('ДЗ только моего класса, статус схлопывается в submission', async () => {
       prisma.homework.findMany.mockResolvedValue([

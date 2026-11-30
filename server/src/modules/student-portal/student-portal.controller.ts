@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Param, Put, Query, UseGuards } from '@nestjs/common'
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger'
-import { IsBoolean } from 'class-validator'
+import { IsBoolean, IsDateString, IsOptional } from 'class-validator'
 
 import { StudentPortalService } from './student-portal.service'
 import { Roles } from '../../common/decorators/roles.decorator'
@@ -12,6 +12,16 @@ import type { AuthUser } from '../../common/types/jwt-payload'
 class SetSubmittedDto {
   @IsBoolean()
   submitted!: boolean
+}
+
+class PeriodQueryDto {
+  @IsOptional()
+  @IsDateString()
+  from?: string
+
+  @IsOptional()
+  @IsDateString()
+  to?: string
 }
 
 /**
@@ -63,6 +73,13 @@ export class StudentPortalController {
   @ApiOperation({ summary: 'Мои итоги четвертей (поставил учитель или расчётные)' })
   termGrades(@CurrentUser() user: AuthUser) {
     return this.service.termGrades(user)
+  }
+
+  @Get('absences')
+  @Feature('portal', 'attendance')
+  @ApiOperation({ summary: 'Мои пропуски за период' })
+  absences(@CurrentUser() user: AuthUser, @Query() query: PeriodQueryDto) {
+    return this.service.absences(user, query)
   }
 
   @Get('progress')

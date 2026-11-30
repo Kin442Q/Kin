@@ -29,6 +29,14 @@ export function roleLabel(user: Pick<User, 'role' | 'kindergartenId' | 'homeroom
   }
 }
 
+/**
+ * Директор школы — SUPER_ADMIN с привязкой к школе (без неё это владелец платформы).
+ * Посещаемость директор только смотрит; сервер проверяет то же самое.
+ */
+export function isSchoolDirector(user: Pick<User, 'role' | 'kindergartenId'> | null | undefined): boolean {
+  return user?.role === 'SUPER_ADMIN' && !!user.kindergartenId
+}
+
 /** Инициалы для аватара: «Малика Исмоилова» → «МИ». */
 export function initialsOf(fullName: string | null | undefined): string {
   if (!fullName) return '?'

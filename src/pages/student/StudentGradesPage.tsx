@@ -7,6 +7,9 @@ import dayjs from 'dayjs'
 import { SP, SproutCard, SproutEmpty, SproutPageHeader } from '../../components/sprout'
 import { studentApi, type StudentGrade, type StudentGrades } from '../../api/schoolApi'
 import TermGradesCard from '../../components/TermGradesCard'
+import AbsencesCard from '../../components/AbsencesCard'
+import { schoolYearStart } from '../../lib/schoolYear'
+import type { AttendanceDay } from '../../api/parentApi'
 import type { StudentTermReport } from '../../api/termGradesApi'
 
 const gradeColor = (v: number) => (v >= 9 ? 'green' : v >= 7 ? 'cyan' : v >= 5 ? 'orange' : 'red')
@@ -16,6 +19,7 @@ export default function StudentGradesPage() {
   const { message } = AntdApp.useApp()
   const [data, setData] = useState<StudentGrades | null>(null)
   const [termReport, setTermReport] = useState<StudentTermReport | null>(null)
+  const [absences, setAbsences] = useState<AttendanceDay[] | null>(null)
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
@@ -29,6 +33,11 @@ export default function StudentGradesPage() {
       .termGrades()
       .then(setTermReport)
       .catch(() => setTermReport(null))
+    // Без раздела посещаемости — без пропусков.
+    studentApi
+      .absences(schoolYearStart())
+      .then(setAbsences)
+      .catch(() => setAbsences(null))
   }, [message])
 
   const hasTerms = !!termReport?.terms.length
@@ -44,6 +53,7 @@ export default function StudentGradesPage() {
 
       <Spin spinning={loading}>
         <TermGradesCard report={termReport} />
+        <AbsencesCard items={absences} />
         {!data || data.items.length === 0 ? (
           // Итоги четвертей уже есть (учитель поставил без текущих оценок) — «оценок нет» не пишем.
           !hasTerms && (

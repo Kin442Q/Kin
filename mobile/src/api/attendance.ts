@@ -17,10 +17,23 @@ export interface AttendanceDto {
   }
 }
 
+/** Отметка за день; дата приходит как UTC-полночь. */
+export interface AttendanceDay {
+  date: string
+  status: AttendanceStatus
+}
+
 export const attendanceApi = {
   listByDay: (date: string, groupId?: string) =>
     http
       .get<AttendanceDto[]>('/v1/attendance', { params: { date, groupId } })
+      .then((r) => r.data),
+  /** Пропуски класса за период (всё, кроме «присутствует»). */
+  absences: (groupId: string, from: string, to: string) =>
+    http
+      .get<Array<AttendanceDay & { studentId: string }>>('/v1/attendance/absences', {
+        params: { groupId, from, to },
+      })
       .then((r) => r.data),
   mark: (payload: {
     studentId: string

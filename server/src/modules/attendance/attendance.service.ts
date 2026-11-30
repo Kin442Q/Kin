@@ -90,9 +90,44 @@ export class AttendanceService {
   }
 
   /**
+   * Пропуски одного класса за период: все отметки, кроме «присутствует».
+   * TEACHER — только свой класс, остальные — класс своей школы.
+   */
+  async listAbsences(user: AuthUser, params: { groupId: string; from: string; to: string }) {
+    const group = await this.prisma.group.findUnique({
+      where: { id: params.groupId },
+      select: { id: true, kindergartenId: true },
+    })
+    if (!group) throw new NotFoundException('Класс не найден')
+    if (user.kindergartenId && group.kindergartenId !== user.kindergartenId) {
+      throw new ForbiddenException('Класс из другой школы')
+    }
+    if (user.role === 'TEACHER' && !(await this.teacherGroupIds(user)).includes(group.id)) {
+      throw new ForbiddenException('Это не ваш класс')
+    }
+
+    return this.prisma.attendance.findMany({
+      where: {
+        groupId: group.id,
+        date: { gte: new Date(params.from), lte: new Date(params.to) },
+        status: { not: 'PRESENT' },
+      },
+      select: { studentId: true, date: true, status: true },
+      orderBy: { date: 'asc' },
+    })
+  }
+
+  /**
    * Поставить / обновить отметку. Используем upsert по (studentId, date).
+   *
+   * Директор школы (SUPER_ADMIN с привязкой к школе) посещаемость только смотрит.
+   * SUPER_ADMIN без школы — владелец платформы, это не директор.
    */
   async mark(user: AuthUser, dto: MarkAttendanceDto) {
+    if (user.role === 'SUPER_ADMIN' && user.kindergartenId) {
+      throw new ForbiddenException('Директор только просматривает посещаемость')
+    }
+
     const student = await this.prisma.student.findUnique({
       where: { id: dto.studentId },
       select: { id: true, groupId: true, kindergartenId: true },

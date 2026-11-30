@@ -26,8 +26,13 @@ import { gradeTone } from '../lib/gradeStyle'
 import { notifyError } from '../lib/notify'
 import { useMyClasses } from '../lib/useMyClasses'
 import TermGradeSheet from '../components/TermGradeSheet'
+import Btn from '../components/Btn'
 import { termGradesApi, type TermGradeItem } from '../api/termGrades'
 import { studentsApi, type StudentDto } from '../api/students'
+import { attendanceApi, type AttendanceStatus } from '../api/attendance'
+import { absenceMark } from '../lib/absenceMarks'
+import { hasFeature } from '../lib/features'
+import { useAuthStore } from '../store/authStore'
 import {
   schoolApi,
   type GradeDto,
@@ -80,6 +85,12 @@ export default function TeacherGradesScreen() {
   } | null>(null)
   const termRequest = useRef(0)
   const [termStudent, setTermStudent] = useState<StudentDto | null>(null)
+
+  // Пропуски класса за показанный период: «ученик|YYYY-MM-DD» → статус. Это отметки посещаемости на весь день.
+  const user = useAuthStore((s) => s.user)
+  const attendanceOn = hasFeature(user, 'attendance')
+  const [absences, setAbsences] = useState<Record<string, AttendanceStatus>>({})
+  const absenceRequest = useRef(0)
 
   // Быстрый ввод
   const [editingStudent, setEditingStudent] = useState<StudentDto | null>(null)
@@ -216,6 +227,27 @@ export default function TeacherGradesScreen() {
     void reloadTermGrades()
   }, [reloadTermGrades])
 
+  const reloadAbsences = useCallback(async () => {
+    if (!attendanceOn || !groupId) {
+      setAbsences({})
+      return
+    }
+    // Отвечает только последний запрос: старый ответ не должен затереть свежую отметку
+    const request = ++absenceRequest.current
+    try {
+      const list = await attendanceApi.absences(groupId, range.from, range.to)
+      if (request !== absenceRequest.current) return
+      setAbsences(Object.fromEntries(list.map((a) => [`${a.studentId}|${a.date.slice(0, 10)}`, a.status])))
+    } catch (e) {
+      if (request !== absenceRequest.current) return
+      notifyError(e, { retry: () => void reloadAbsences() })
+    }
+  }, [attendanceOn, groupId, range.from, range.to])
+
+  useEffect(() => {
+    void reloadAbsences()
+  }, [reloadAbsences])
+
   const applyTermGrade = (item: TermGradeItem) => {
     termRequest.current++
     setTermGrades((prev) =>
@@ -231,6 +263,19 @@ export default function TeacherGradesScreen() {
     }
     return map
   }, [grades, uiLanguage()])
+
+  const absencesByStudent = useMemo(() => {
+    const map: Record<string, Array<{ day: string; status: AttendanceStatus }>> = {}
+    for (const [key, status] of Object.entries(absences).sort(([a], [b]) => a.localeCompare(b))) {
+      const [studentId, day] = key.split('|')
+      ;(map[studentId] ||= []).push({ day, status })
+    }
+    return map
+  }, [absences, uiLanguage()])
+
+  const statusOn = (studentId: string, day: string): AttendanceStatus | undefined => absences[`${studentId}|${day}`]
+  const hasGradeOn = (studentId: string, day: string) =>
+    (gradesByStudent[studentId] ?? []).some((g) => g.date.slice(0, 10) === day)
 
   const avgByStudent = useMemo(() => {
     const map: Record<string, number> = {}
@@ -280,13 +325,60 @@ export default function TeacherGradesScreen() {
       })
       await reloadGrades()
       void reloadTermGrades()
-      const i = students.findIndex((s) => s.id === selectedId)
-      setSelectedId(students[Math.min(i + 1, students.length - 1)]?.id ?? selectedId)
+      selectNext(selectedId)
     } catch (e) {
       notifyError(e)
     } finally {
       setSaving(false)
     }
+  }
+
+  /** «Не был» (ABSENT) или снять пропуск (PRESENT). Отметка действует на весь день. */
+  const markAttendance = async (studentId: string, day: string, status: 'ABSENT' | 'PRESENT') => {
+    setSaving(true)
+    try {
+      await attendanceApi.mark({ studentId, date: day, status })
+      setAbsences((prev) => {
+        const next = { ...prev }
+        if (status === 'ABSENT') next[`${studentId}|${day}`] = status
+        else delete next[`${studentId}|${day}`]
+        return next
+      })
+      void reloadAbsences()
+      return true
+    } catch (e) {
+      notifyError(e, { title: uiText("Не сохранилось") })
+      return false
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  /** Следующий по списку после отмеченного (как после оценки с клавиатуры). */
+  const selectNext = (studentId: string) => {
+    const i = students.findIndex((s) => s.id === studentId)
+    setSelectedId(students[Math.min(i + 1, students.length - 1)]?.id ?? studentId)
+  }
+
+  /** «Не был сегодня» с клавиатуры внизу. */
+  const padAbsent = async () => {
+    if (!selectedId || !ready) return
+    if (hasGradeOn(selectedId, today)) {
+      Alert.alert(uiText("Не был"), uiText("За этот день уже есть оценка, поэтому «не был» поставить нельзя."))
+      return
+    }
+    if (await markAttendance(selectedId, today, 'ABSENT')) selectNext(selectedId)
+  }
+
+  const confirmClearAbsence = (student: StudentDto, day: string, status: AttendanceStatus) => {
+    Alert.alert(
+      `${student.firstName} ${student.lastName} · ${dayjs(day).format('D MMM')}`,
+      `${absenceMark(status).label}. ${uiText("Если убрать отметку, ученик будет считаться присутствующим весь этот день. После этого можно поставить оценку.")}`,
+      [
+        { text: uiText("Отмена"), style: 'cancel' },
+        { text: uiText("Убрать отметку"), onPress: () => void markAttendance(student.id, day, 'PRESENT') },
+      ],
+    )
   }
 
   const removeGrade = (g: GradeDto) => {
@@ -325,6 +417,17 @@ export default function TeacherGradesScreen() {
   const noAccess = classes.length === 0
   const noSubjects = subjects.length === 0
 
+  // Отсутствующему оценку не ставим (как в веб-журнале): сначала снимают отметку.
+  const padStatus = selectedId ? statusOn(selectedId, today) : undefined
+  const modalStatus = editingStudent ? statusOn(editingStudent.id, date) : undefined
+  const modalAbsentBlock = !editingStudent
+    ? null
+    : date > today
+      ? uiText("«Не был» нельзя поставить на будущий день.")
+      : hasGradeOn(editingStudent.id, date)
+        ? uiText("За этот день уже есть оценка, поэтому «не был» поставить нельзя.")
+        : null
+
   return (
     <Screen>
       <View style={styles.topBar}>
@@ -343,7 +446,7 @@ export default function TeacherGradesScreen() {
             refreshing={refreshing}
             onRefresh={() => {
               setRefreshing(true)
-              void Promise.all([reload(), reloadClasses(), loadStudents(), reloadGrades(), reloadTermGrades()])
+              void Promise.all([reload(), reloadClasses(), loadStudents(), reloadGrades(), reloadTermGrades(), reloadAbsences()])
             }}
             tintColor={colors.primary}
           />
@@ -436,6 +539,7 @@ export default function TeacherGradesScreen() {
         renderItem={({ item }) => {
           const fullName = `${item.firstName} ${item.lastName}`.trim()
           const stuGrades = gradesByStudent[item.id] ?? []
+          const stuAbsences = absencesByStudent[item.id] ?? []
           const avg = avgByStudent[item.id] ?? 0
           const selected = selectedId === item.id
           const initials = `${item.firstName[0] ?? ''}${item.lastName[0] ?? ''}`.toUpperCase()
@@ -464,7 +568,24 @@ export default function TeacherGradesScreen() {
                           </View>
                         </Pressable>
                       ))}
-                      {stuGrades.length === 0 && <Text style={styles.noGrade}>{uiText("нет оценок")}</Text>}
+                      {stuAbsences.map((a) => {
+                        const mark = absenceMark(a.status)
+                        return (
+                          <Pressable
+                            key={a.day}
+                            onPress={() => confirmClearAbsence(item, a.day, a.status)}
+                            accessibilityRole="button"
+                            accessibilityLabel={`${mark.label}, ${dayjs(a.day).format('D MMMM')}`}
+                          >
+                            <View style={[styles.gradeBubble, { backgroundColor: mark.color }]}>
+                              <Text style={styles.gradeBubbleText}>
+                                {mark.letter} {dayjs(a.day).format('DD.MM')}
+                              </Text>
+                            </View>
+                          </Pressable>
+                        )
+                      })}
+                      {stuGrades.length === 0 && stuAbsences.length === 0 && <Text style={styles.noGrade}>{uiText("нет оценок")}</Text>}
                     </View>
                   </View>
 
@@ -563,13 +684,13 @@ export default function TeacherGradesScreen() {
               return (
                 <Pressable
                   key={v}
-                  disabled={saving}
+                  disabled={saving || !!padStatus}
                   onPress={() => padSave(v)}
                   accessibilityRole="button"
                   accessibilityLabel={uiText("Оценка {0}", v)}
                   style={({ pressed }) => [
                     styles.key,
-                    { backgroundColor: tone.bg, opacity: saving ? 0.5 : 1 },
+                    { backgroundColor: tone.bg, opacity: saving || padStatus ? 0.5 : 1 },
                     pressed && { transform: [{ scale: 0.95 }] },
                   ]}
                 >
@@ -578,6 +699,25 @@ export default function TeacherGradesScreen() {
               )
             })}
           </View>
+          {attendanceOn &&
+            (padStatus ? (
+              <Btn
+                block
+                size="sm"
+                variant="secondary"
+                disabled={saving}
+                onPress={() => {
+                  const s = students.find((x) => x.id === selectedId)
+                  if (s) confirmClearAbsence(s, today, padStatus)
+                }}
+              >
+                {uiText("{0} сегодня · убрать отметку", absenceMark(padStatus).label)}
+              </Btn>
+            ) : (
+              <Btn block size="sm" variant="secondary" disabled={saving} onPress={() => void padAbsent()}>
+                {uiText("Не был сегодня («н»)")}
+              </Btn>
+            ))}
           <Pressable
             onPress={() => {
               const s = students.find((x) => x.id === selectedId)
@@ -676,13 +816,13 @@ export default function TeacherGradesScreen() {
           {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((v) => (
             <Pressable
               key={v}
-              disabled={saving}
+              disabled={saving || !!modalStatus}
               onPress={() => quickSave(v)}
               style={({ pressed }) => [
                 styles.gradeKey,
                 {
                   backgroundColor: gradeColor(v),
-                  opacity: saving ? 0.5 : pressed ? 0.8 : 1,
+                  opacity: saving || modalStatus ? 0.5 : pressed ? 0.8 : 1,
                 },
                 pressed && { transform: [{ scale: 0.95 }] },
               ]}
@@ -691,6 +831,37 @@ export default function TeacherGradesScreen() {
             </Pressable>
           ))}
         </View>
+
+        {attendanceOn && editingStudent && (
+          <View style={{ gap: 6 }}>
+            {modalStatus ? (
+              <Btn
+                block
+                variant="secondary"
+                disabled={saving}
+                onPress={() => void markAttendance(editingStudent.id, date, 'PRESENT')}
+              >
+                {uiText("{0} · убрать отметку", absenceMark(modalStatus).label)}
+              </Btn>
+            ) : (
+              <Btn
+                block
+                variant="danger"
+                disabled={saving || !!modalAbsentBlock}
+                onPress={async () => {
+                  if (await markAttendance(editingStudent.id, date, 'ABSENT')) setEditingStudent(null)
+                }}
+              >
+                {uiText("Не был в этот день («н»)")}
+              </Btn>
+            )}
+            <Text style={styles.gradePadLabel}>
+              {modalStatus
+                ? uiText("Пока ученик отмечен отсутствующим, оценку поставить нельзя.")
+                : (modalAbsentBlock ?? uiText("«Не был» ставится на весь день: отметку увидят по всем предметам и родитель."))}
+            </Text>
+          </View>
+        )}
 
         {saving && (
           <View style={{ alignItems: 'center', marginTop: 8 }}>
