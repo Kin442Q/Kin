@@ -35,6 +35,7 @@ import { useFeature } from '../hooks/useFeature'
 import { http } from '../api'
 import { formatMoneyCompact, formatPercent } from '../lib/format'
 import { classLetterOf, groupByGrade } from '../lib/classes'
+import { isSchoolDirector } from '../lib/roles'
 import { useChartTheme } from '../theme/chartTheme'
 import { useT } from '../i18n'
 
@@ -244,7 +245,7 @@ export default function Dashboard() {
           <>
             {showAttendance && (
               <Button type="primary" size="large" onClick={() => navigate('/admin/attendance')}>
-                {t('dash.markAttendance')}
+                {isSchoolDirector(user) ? t('nav.attendance') : t('dash.markAttendance')}
               </Button>
             )}
             {showPayments && (

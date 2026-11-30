@@ -31,7 +31,7 @@ export class AttendanceController {
   }
 
   @Post('mark')
-  @ApiOperation({ summary: 'Отметить присутствие/отсутствие' })
+  @ApiOperation({ summary: 'Отметить присутствие/отсутствие (директору школы — 403)' })
   mark(@CurrentUser() user: AuthUser, @Body() dto: MarkAttendanceDto) {
     return this.service.mark(user, dto)
   }

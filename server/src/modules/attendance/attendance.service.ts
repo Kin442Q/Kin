@@ -91,8 +91,15 @@ export class AttendanceService {
 
   /**
    * Поставить / обновить отметку. Используем upsert по (studentId, date).
+   *
+   * Директор школы (SUPER_ADMIN с привязкой к школе) посещаемость только смотрит.
+   * SUPER_ADMIN без школы — владелец платформы, это не директор.
    */
   async mark(user: AuthUser, dto: MarkAttendanceDto) {
+    if (user.role === 'SUPER_ADMIN' && user.kindergartenId) {
+      throw new ForbiddenException('Директор только просматривает посещаемость')
+    }
+
     const student = await this.prisma.student.findUnique({
       where: { id: dto.studentId },
       select: { id: true, groupId: true, kindergartenId: true },
