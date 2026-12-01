@@ -118,6 +118,45 @@ export class AttendanceService {
   }
 
   /**
+   * Сводка по дням и классам за период: сколько учеников отмечено и сколько из них
+   * присутствуют. TEACHER видит только свои классы, остальные — свою школу.
+   */
+  async summary(user: AuthUser, params: { from: string; to: string; groupId?: string }) {
+    let groupId: string | { in: string[] } | undefined = params.groupId
+    if (user.role === 'TEACHER') {
+      const allowed = await this.teacherGroupIds(user)
+      if (params.groupId && !allowed.includes(params.groupId)) return []
+      groupId = params.groupId ?? { in: allowed }
+    }
+
+    const rows = await this.prisma.attendance.groupBy({
+      by: ['groupId', 'date', 'status'],
+      where: {
+        date: { gte: new Date(params.from), lte: new Date(params.to) },
+        ...(groupId ? { groupId } : {}),
+        ...(user.kindergartenId
+          ? { student: { kindergartenId: user.kindergartenId } }
+          : {}),
+      },
+      _count: { _all: true },
+    })
+
+    const days = new Map<
+      string,
+      { groupId: string; date: string; present: number; total: number }
+    >()
+    for (const row of rows) {
+      const date = row.date.toISOString().slice(0, 10)
+      const key = `${row.groupId}|${date}`
+      const day = days.get(key) ?? { groupId: row.groupId, date, present: 0, total: 0 }
+      day.total += row._count._all
+      if (row.status === 'PRESENT') day.present += row._count._all
+      days.set(key, day)
+    }
+    return Array.from(days.values()).sort((a, b) => a.date.localeCompare(b.date))
+  }
+
+  /**
    * Поставить / обновить отметку. Используем upsert по (studentId, date).
    *
    * Директор школы (SUPER_ADMIN с привязкой к школе) посещаемость только смотрит.

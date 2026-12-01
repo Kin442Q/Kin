@@ -21,6 +21,22 @@ export class MarkAttendanceDto {
   note?: string
 }
 
+/** Сводка посещаемости за период — для главной директора и страниц классов. */
+export class SummaryQueryDto {
+  @ApiProperty({ description: 'YYYY-MM-DD' })
+  @IsDateString()
+  from!: string
+
+  @ApiProperty({ description: 'YYYY-MM-DD' })
+  @IsDateString()
+  to!: string
+
+  @ApiProperty({ required: false })
+  @IsOptional()
+  @IsString()
+  groupId?: string
+}
+
 /** Пропуски класса за период — для «н» в журнале оценок. */
 export class AbsencesQueryDto {
   @ApiProperty()

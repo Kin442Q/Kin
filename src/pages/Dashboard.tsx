@@ -32,6 +32,7 @@ import { useDataStore } from '../store/dataStore'
 import { useAuthStore } from '../store/authStore'
 import { useLabels } from '../hooks/useLabels'
 import { useFeature } from '../hooks/useFeature'
+import { useAttendanceSummary, sumAttendance } from '../hooks/useAttendanceSummary'
 import { http } from '../api'
 import { formatMoneyCompact, formatPercent } from '../lib/format'
 import { classLetterOf, groupByGrade } from '../lib/classes'
@@ -66,7 +67,6 @@ export default function Dashboard() {
   const groups = useDataStore((s) => s.groups)
   const children = useDataStore((s) => s.children)
   const staff = useDataStore((s) => s.staff)
-  const attendance = useDataStore((s) => s.attendance)
   const user = useAuthStore((s) => s.user)
 
   const navigate = useNavigate()
@@ -130,11 +130,24 @@ export default function Dashboard() {
   }, [trend, t, uiLanguage()])
 
   const todayStr = dayjs().format('YYYY-MM-DD')
-  const presentToday = attendance.filter(
-    (a) => a.date === todayStr && a.status === 'present',
-  ).length
-  const totalToday = attendance.filter((a) => a.date === todayStr).length
-  const attendancePct = totalToday > 0 ? Math.round((presentToday / totalToday) * 100) : 89
+  const attendanceToday = useAttendanceSummary(
+    { from: todayStr, to: todayStr },
+    showAttendance && !!user?.kindergartenId,
+  )
+  const {
+    present: presentToday,
+    total: totalToday,
+    pct: attendancePct,
+  } = sumAttendance(attendanceToday.days)
+  // Пока никто не отметил (или ответа сервера нет) процент не показываем вовсе.
+  const attendanceNote =
+    attendancePct !== null
+      ? t('dash.today.markedOf', { present: presentToday, total: totalToday })
+      : attendanceToday.days
+        ? t('dash.today.notMarked')
+        : attendanceToday.failed
+          ? t('dash.today.loadFailed')
+          : ''
 
   // Реальные события из имеющихся данных: дни рождения сегодня + недавно
   // добавленные ученики. Без выдуманных строк — если пусто, покажем пустое состояние.
@@ -238,7 +251,7 @@ export default function Dashboard() {
         subtitle={
           <>
             {t('dash.subStudents', { n: dashboard?.activeStudents ?? children.length })}
-            {totalToday > 0 ? t('dash.subAttendance', { pct: attendancePct }) : ''}
+            {attendancePct !== null ? t('dash.subAttendance', { pct: attendancePct }) : ''}
           </>
         }
         actions={
@@ -312,7 +325,11 @@ export default function Dashboard() {
               label={t('dash.kpi.classes')}
               value={String(groups.length)}
               accent="blue"
-              hint={t('dash.kpi.presentToday', { n: presentToday })}
+              hint={
+                attendancePct !== null
+                  ? t('dash.kpi.presentToday', { n: presentToday })
+                  : attendanceNote || undefined
+              }
               icon={<CheckCircle2 size={18} strokeWidth={2} />}
               delay={0.2}
             />
@@ -634,10 +651,12 @@ export default function Dashboard() {
           </SproutCard>
 
           {/* Сегодня */}
+          {(showAttendance || showPayments) && (
           <SproutCard padding={18} delay={0.35}>
             <div style={{ fontSize: 13.5, fontWeight: 700, color: SP.text, marginBottom: 12 }}>
               {t('dash.today.title')}
             </div>
+            {showAttendance && (
             <div
               style={{
                 display: 'flex',
@@ -651,13 +670,16 @@ export default function Dashboard() {
                 <div style={{ fontSize: 12, color: SP.muted }}>{t('dash.today.attendance')}</div>
                 <div
                   className="sp-num"
+                  data-testid="dash-attendance"
                   style={{ fontSize: 22, fontWeight: 700, color: SP.primaryDeep }}
                 >
-                  {attendancePct}%
+                  {attendancePct !== null ? `${attendancePct}%` : '—'}
                 </div>
+                <div style={{ fontSize: 12, color: SP.muted }}>{attendanceNote}</div>
               </div>
               <CheckCircle2 size={28} color={SP.primary} strokeWidth={1.8} />
             </div>
+            )}
             {showPayments && (
               <div
                 style={{
@@ -680,6 +702,7 @@ export default function Dashboard() {
               </div>
             )}
           </SproutCard>
+          )}
 
           {/* События */}
           <SproutCard padding={18} delay={0.4}>

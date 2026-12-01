@@ -140,6 +140,60 @@ describe('AttendanceService', () => {
     })
   })
 
+  describe('summary — сводка для главной и страниц классов', () => {
+    const row = (groupId: string, date: string, status: string, count: number) => ({
+      groupId,
+      date: new Date(date),
+      status,
+      _count: { _all: count },
+    })
+    const period = { from: '2026-12-01', to: '2026-12-02' }
+
+    it('складывает статусы по дню и классу: «присутствует» из всех отмеченных', async () => {
+      prisma.attendance.groupBy.mockResolvedValue([
+        row('g1', '2026-12-02', 'PRESENT', 3),
+        row('g1', '2026-12-01', 'PRESENT', 18),
+        row('g1', '2026-12-01', 'ABSENT', 1),
+        row('g1', '2026-12-01', 'SICK', 1),
+        row('g2', '2026-12-01', 'ABSENT', 2),
+      ])
+      const res = await service.summary(adminK1, period)
+      expect(res).toEqual([
+        { groupId: 'g1', date: '2026-12-01', present: 18, total: 20 },
+        { groupId: 'g2', date: '2026-12-01', present: 0, total: 2 },
+        { groupId: 'g1', date: '2026-12-02', present: 3, total: 3 },
+      ])
+    })
+
+    it('без отметок — пустой список, а не придуманные числа', async () => {
+      prisma.attendance.groupBy.mockResolvedValue([])
+      await expect(service.summary(adminK1, period)).resolves.toEqual([])
+    })
+
+    it('администратор читает только свою школу', async () => {
+      prisma.attendance.groupBy.mockResolvedValue([])
+      await service.summary(adminK1, { ...period, groupId: 'g9' })
+      expect(prisma.attendance.groupBy.mock.calls[0][0].where).toEqual({
+        date: { gte: new Date('2026-12-01'), lte: new Date('2026-12-02') },
+        groupId: 'g9',
+        student: { kindergartenId: 'k1' },
+      })
+    })
+
+    it('учитель без класса в запросе — только свои классы', async () => {
+      prisma.attendance.groupBy.mockResolvedValue([])
+      await service.summary(teacherK1, period)
+      expect(prisma.attendance.groupBy.mock.calls[0][0].where).toEqual(
+        expect.objectContaining({ groupId: { in: ['g1'] } }),
+      )
+    })
+
+    it('учителю чужой класс — пусто, отметки не читаются', async () => {
+      await expect(service.summary(teacherK1, { ...period, groupId: 'g999' })).resolves.toEqual([])
+      expect(prisma.attendance.groupBy).not.toHaveBeenCalled()
+    })
+  })
+
   describe('listAbsences — пропуски класса для журнала', () => {
     const period = { groupId: 'g1', from: '2026-11-01', to: '2026-11-30' }
 

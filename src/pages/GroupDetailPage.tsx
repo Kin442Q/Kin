@@ -33,6 +33,8 @@ import dayjs from "dayjs";
 
 import { useDataStore } from "../store/dataStore";
 import { useFeature } from "../hooks/useFeature";
+import { useAttendanceSummary, sumAttendance } from "../hooks/useAttendanceSummary";
+import { useAuthStore } from "../store/authStore";
 import { LayoutGrid } from "lucide-react";
 import { SP, SproutPageHeader } from "../components/sprout";
 import StatCard from "../components/ui/StatCard";
@@ -62,6 +64,20 @@ export default function GroupDetailPage() {
   const showExpenses = useFeature("expenses");
 
   const [month, setMonth] = useState(dayjs().format("YYYY-MM"));
+
+  // Посещаемость класса за выбранный месяц — с сервера (в локальном хранилище отметок нет).
+  const showAttendance = useFeature("attendance");
+  const user = useAuthStore((s) => s.user);
+  const attendanceMonth = useAttendanceSummary(
+    {
+      from: `${month}-01`,
+      to: dayjs(`${month}-01`).endOf("month").format("YYYY-MM-DD"),
+      groupId: id,
+    },
+    showAttendance && !!user?.kindergartenId && !!id,
+  );
+  const attendancePct = sumAttendance(attendanceMonth.days).pct;
+  const attendanceText = attendancePct === null ? "—" : `${attendancePct}%`;
 
   const group = groups.find((g) => g.id === id);
   const teacher = group?.teacherId
@@ -240,14 +256,15 @@ export default function GroupDetailPage() {
         </Col>
           </>
         )}
+        {showAttendance && (
         <Col xs={12} md={6}>
           <StatCard
             title={uiText("Посещаемость")}
-            value={Math.round(f.attendanceRate * 100)}
-            suffix="%"
+            value={attendanceText}
             variant="primary"
           />
         </Col>
+        )}
       </Row>
 
       {showAnalytics && (
@@ -410,27 +427,12 @@ export default function GroupDetailPage() {
               key: "attendance",
               label: uiText("Посещаемость"),
               children: (() => {
-                const dataByDay = new Map<
-                  string,
-                  { present: number; absent: number }
-                >();
-                attendance
-                  .filter((a) => groupChildren.some((c) => c.id === a.childId))
-                  .forEach((a) => {
-                    const d = dataByDay.get(a.date) || {
-                      present: 0,
-                      absent: 0,
-                    };
-                    if (a.status === "present") d.present++;
-                    else d.absent++;
-                    dataByDay.set(a.date, d);
-                  });
-                const chartData = Array.from(dataByDay.entries())
-                  .sort(([a], [b]) => a.localeCompare(b))
+                // Последние десять отмеченных дней выбранного месяца.
+                const chartData = (attendanceMonth.days ?? [])
                   .slice(-10)
-                  .flatMap(([date, v]) => [
-                    { date, type: uiText("Присутствовали"), value: v.present },
-                    { date, type: uiText("Отсутствовали"), value: v.absent },
+                  .flatMap(({ date, present, total }) => [
+                    { date, type: uiText("Присутствовали"), value: present },
+                    { date, type: uiText("Отсутствовали"), value: total - present },
                   ]);
                 return chartData.length > 0 ? (
                   <Column
@@ -438,10 +440,16 @@ export default function GroupDetailPage() {
                     data={chartData}
                     xField="date"
                     yField="value"
-                    seriesField="type"
-                    isStack
+                    colorField="type"
+                    stack
                     height={300}
-                    color={["#0D7A7C", "#E5533D"]}
+                    scale={{
+                      color: {
+                        domain: [uiText("Присутствовали"), uiText("Отсутствовали")],
+                        range: ["#0D7A7C", "#E5533D"],
+                      },
+                    }}
+                    legend={{ color: { position: "top" } }}
                   />
                 ) : (
                   <Text type="secondary">{uiText("Нет данных о посещаемости")}</Text>
@@ -567,10 +575,12 @@ export default function GroupDetailPage() {
                             {formatPercent(f.margin)}
                           </Text>
                         </li>
+                        {showAttendance && (
                         <li>
                           {" " + uiText("Посещаемость:")}{" "}
-                          <Text strong>{formatPercent(f.attendanceRate)}</Text>
+                          <Text strong>{attendanceText}</Text>
                         </li>
+                        )}
                       </ul>
                     </Card>
                   </Col>
@@ -579,6 +589,7 @@ export default function GroupDetailPage() {
             },
           ].filter(
             (tab) =>
+              (tab.key !== "attendance" || showAttendance) &&
               (tab.key !== "payments" || showPayments) &&
               (tab.key !== "expenses" || showExpenses) &&
               (tab.key !== "finance" || showAnalytics),

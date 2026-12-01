@@ -44,6 +44,8 @@ import { useDataStore } from '../store/dataStore'
 import { refreshTenantData } from '../hooks/useTenantSync'
 import { useLabels } from '../hooks/useLabels'
 import { useFeature } from '../hooks/useFeature'
+import { useAttendanceSummary, sumAttendance } from '../hooks/useAttendanceSummary'
+import { useAuthStore } from '../store/authStore'
 import { cap } from '../lib/labels'
 import { http } from '../api'
 import type { Group, GroupFinance } from '../types'
@@ -91,6 +93,16 @@ export default function GroupsPage() {
   const staff = useDataStore((s) => s.staff)
 
   const [month, setMonth] = useState<string>(dayjs().format('YYYY-MM'))
+  // Посещаемость за выбранный месяц — с сервера (в локальном хранилище отметок нет).
+  const showAttendance = useFeature('attendance')
+  const user = useAuthStore((s) => s.user)
+  const attendanceMonth = useAttendanceSummary(
+    {
+      from: `${month}-01`,
+      to: dayjs(`${month}-01`).endOf('month').format('YYYY-MM-DD'),
+    },
+    showAttendance && !!user?.kindergartenId,
+  )
   const [modalOpen, setModalOpen] = useState(false)
   const [editing, setEditing] = useState<Group | null>(null)
   const [submitting, setSubmitting] = useState(false)
@@ -347,16 +359,23 @@ export default function GroupsPage() {
       title: uiText("Посещаемость"),
       dataIndex: 'attendanceRate',
       key: 'attendanceRate',
-      render: (v: number) => (
-        <div style={{ minWidth: 110 }}>
-          <Progress
-            percent={Math.round(v * 100)}
-            size="small"
-            strokeColor={{ from: SP.primary, to: `color-mix(in srgb, ${SP.primary} 67%, transparent)` }}
-            format={(p) => <span style={{ fontSize: 11, color: SP.textMid }}>{p}%</span>}
-          />
-        </div>
-      ),
+      render: (_: unknown, row: GroupFinance) => {
+        const { pct } = sumAttendance(
+          attendanceMonth.days?.filter((d) => d.groupId === row.group.id) ?? null,
+        )
+        // Без отметок — прочерк, а не 0%.
+        if (pct === null) return <span style={{ color: SP.muted }}>—</span>
+        return (
+          <div style={{ minWidth: 110 }}>
+            <Progress
+              percent={pct}
+              size="small"
+              strokeColor={{ from: SP.primary, to: `color-mix(in srgb, ${SP.primary} 67%, transparent)` }}
+              format={(p) => <span style={{ fontSize: 11, color: SP.textMid }}>{p}%</span>}
+            />
+          </div>
+        )
+      },
     },
     {
       title: '',
@@ -401,6 +420,7 @@ export default function GroupsPage() {
   const hiddenColumnKeys = new Set<string>([
     ...(showPayments ? [] : ['paidCount', 'debtorsCount']),
     ...(showFinance ? [] : ['income', 'expenses', 'profit', 'margin']),
+    ...(showAttendance ? [] : ['attendanceRate']),
   ])
   const visibleColumns = columns.filter((c) => !hiddenColumnKeys.has(c.key as string))
 
