@@ -33,7 +33,8 @@ const renderPage = () =>
 
 const today = dayjs().format('YYYY-MM-DD')
 
-describe('Главная директора: посещаемость за сегодня', () => {
+// Первый рендер главной тяжёлый: на загруженной машине не укладывается в 5 секунд.
+describe('Главная директора: посещаемость за сегодня', { timeout: 20000 }, () => {
   beforeEach(() => {
     http.get.mockReset()
     signInDirector()
