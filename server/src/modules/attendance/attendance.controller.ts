@@ -51,11 +51,7 @@ export class AttendanceController {
   @Get('stats')
   @ApiOperation({ summary: 'Статистика по группе за период' })
   @Roles('SUPER_ADMIN', 'ADMIN')
-  stats(
-    @Query('groupId') groupId: string,
-    @Query('from') from: string,
-    @Query('to') to: string,
-  ) {
-    return this.service.groupStats(groupId, from, to)
+  stats(@CurrentUser() user: AuthUser, @Query() query: AbsencesQueryDto) {
+    return this.service.groupStats(user, query)
   }
 }

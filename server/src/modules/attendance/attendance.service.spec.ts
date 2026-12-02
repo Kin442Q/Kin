@@ -241,6 +241,63 @@ describe('AttendanceService', () => {
     })
   })
 
+  describe('groupStats — числа посещаемости класса за период', () => {
+    const period = { groupId: 'g1', from: '2026-11-01', to: '2026-11-30' }
+    const directorK1: AuthUser = { ...adminK1, sub: 'dir', role: 'SUPER_ADMIN' }
+    const owner: AuthUser = { ...directorK1, sub: 'owner', kindergartenId: null }
+
+    beforeEach(() => {
+      prisma.group.findUnique.mockResolvedValue({ id: 'g1', kindergartenId: 'k1' })
+      prisma.$queryRaw.mockResolvedValue([
+        { status: 'PRESENT', count: 18n },
+        { status: 'ABSENT', count: 2n },
+      ])
+    })
+
+    it.each([
+      ['администратор своей школы', adminK1],
+      ['директор своей школы', directorK1],
+      ['владелец платформы (без школы)', owner],
+    ])('%s получает числа', async (_who, user) => {
+      await expect(service.groupStats(user, period)).resolves.toEqual([
+        { status: 'PRESENT', count: 18 },
+        { status: 'ABSENT', count: 2 },
+      ])
+    })
+
+    it('в SQL уходят только проверенный класс и период', async () => {
+      await service.groupStats(adminK1, period)
+
+      expect(prisma.group.findUnique).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { id: 'g1' } }),
+      )
+      expect(prisma.$queryRaw.mock.calls[0].slice(1)).toEqual([
+        'g1',
+        new Date('2026-11-01'),
+        new Date('2026-11-30'),
+      ])
+    })
+
+    it.each([
+      ['администратору', adminK1],
+      ['директору', directorK1],
+    ])('%s другой школы — 403, числа не читаются', async (_who, user) => {
+      prisma.group.findUnique.mockResolvedValue({ id: 'g1', kindergartenId: 'k2' })
+
+      await expect(service.groupStats(user, period)).rejects.toThrow(
+        new ForbiddenException('Класс из другой школы'),
+      )
+      expect(prisma.$queryRaw).not.toHaveBeenCalled()
+    })
+
+    it('нет такого класса — 404, числа не читаются', async () => {
+      prisma.group.findUnique.mockResolvedValue(null)
+
+      await expect(service.groupStats(adminK1, period)).rejects.toThrow(NotFoundException)
+      expect(prisma.$queryRaw).not.toHaveBeenCalled()
+    })
+  })
+
   describe('mark', () => {
     const dto = {
       studentId: 's1',
