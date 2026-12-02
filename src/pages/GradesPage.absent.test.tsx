@@ -31,6 +31,8 @@ TERM.endDate = day(10)
 
 /** Отметки «на сервере»: ученик|дата → статус. */
 let marks: Record<string, string>
+/** Сервер не отвечает на запрос пропусков (например, лимит запросов). */
+let absencesFail = false
 
 const signIn = (role: Role, features?: string[]) =>
   useAuthStore.setState({
@@ -73,7 +75,8 @@ describe('Журнал оценок: «не был»', { timeout: 30_000 }, () =
       return { data: {} }
     }) as never)
     http.get.mockReset()
-    http.get.mockImplementation(async (url: string, config?: { params: { date?: string } }) => {
+    absencesFail = false
+    http.get.mockImplementation(async (url: string, config?: { params: { from?: string; to?: string } }) => {
       if (url === '/v1/subjects') return { data: [{ id: 's1', name: 'Алгебра', color: '#3B8FBF' }] }
       // Оценки в трёх датах дают три колонки; у c1 за PAST оценки нет.
       if (url === '/v1/grades') {
@@ -85,11 +88,14 @@ describe('Журнал оценок: «не был»', { timeout: 30_000 }, () =
           ],
         }
       }
-      if (url === '/v1/attendance') {
+      // Пропуски за период одним запросом: всё, кроме «присутствует».
+      if (url === '/v1/attendance/absences') {
+        if (absencesFail) throw new Error('429')
+        const { from = '', to = '' } = config?.params ?? {}
         return {
           data: Object.entries(marks)
-            .filter(([key]) => key.endsWith(`|${config?.params.date}`))
-            .map(([key, status]) => ({ studentId: key.split('|')[0], status })),
+            .map(([key, status]) => ({ studentId: key.split('|')[0], date: `${key.split('|')[1]}T00:00:00.000Z`, status }))
+            .filter((m) => m.status !== 'PRESENT' && m.date.slice(0, 10) >= from && m.date.slice(0, 10) <= to),
         }
       }
       return { data: [] }
@@ -132,6 +138,32 @@ describe('Журнал оценок: «не был»', { timeout: 30_000 }, () =
       expect(http.post).toHaveBeenCalledWith('/v1/attendance/mark', { studentId: 'c2', date: PAST, status: 'PRESENT' }),
     )
     await waitFor(() => expect(cell(container, 1, PAST).querySelector('.gj-absent')).toBeNull())
+  })
+
+  it('отметки читаются одним запросом на весь период, а не по запросу на каждый урок', async () => {
+    const { container } = await openJournal()
+    await waitFor(() => expect(cell(container, 1, PAST).querySelector('.gj-absent')).not.toBeNull())
+
+    const calls = http.get.mock.calls.filter(([url]) => String(url).startsWith('/v1/attendance'))
+    expect(calls).toHaveLength(1)
+    expect(calls[0][0]).toBe('/v1/attendance/absences')
+    expect(calls[0][1]).toEqual({ params: { groupId: 'g1', from: PAST, to: FUTURE } })
+  })
+
+  it('отметки не загрузились (ошибка сервера) — «н» не пропадают, учитель видит предупреждение', async () => {
+    const { container } = await openJournal()
+    await waitFor(() => expect(cell(container, 1, PAST).querySelector('.gj-absent')).not.toBeNull())
+
+    absencesFail = true
+    fireEvent.click(cell(container, 0, PAST))
+    fireEvent.click(absentButton() as HTMLElement)
+    await waitFor(() =>
+      expect(http.post).toHaveBeenCalledWith('/v1/attendance/mark', { studentId: 'c1', date: PAST, status: 'ABSENT' }),
+    )
+
+    expect(await screen.findByText('Не удалось загрузить отметки «не был»')).toBeInTheDocument()
+    expect(cell(container, 0, PAST).querySelector('.gj-absent')?.textContent).toBe('н')
+    expect(cell(container, 1, PAST).querySelector('.gj-absent')?.textContent).toBe('н')
   })
 
   it('на будущий день «не был» поставить нельзя', async () => {

@@ -422,38 +422,40 @@ export default function GradesPage() {
     return map
   }, [grades, uiLanguage()])
 
-  // Посещаемость по датам-урокам (для блокировки оценки отсутствующим).
-  const colsKey = dateColumns.join('|')
+  // Отметки «не был» за показанные даты. Один запрос на весь период: раньше шёл запрос
+  // на каждый урок (30–40 штук на каждую отметку), сервер упирался в лимит запросов,
+  // а ответы с ошибкой молча считались «отметок нет», и все «н» пропадали из журнала.
+  const firstDate = dateColumns[0]
+  const lastDate = dateColumns[dateColumns.length - 1]
   useEffect(() => {
-    if (!activeGroupId || dateColumns.length === 0) {
+    if (!activeGroupId || !firstDate || !lastDate) {
       setAttendanceMap({})
       return
     }
     let cancelled = false
-    Promise.all(
-      dateColumns.map((d) =>
-        http
-          .get<{ studentId: string; status: string }[]>('/v1/attendance', {
-            params: { date: d, groupId: activeGroupId },
-          })
-          .then((r) => ({ date: d, rows: r.data || [] }))
-          .catch(() => ({ date: d, rows: [] as { studentId: string; status: string }[] })),
-      ),
-    ).then((results) => {
-      if (cancelled) return
-      const map: Record<string, Record<string, string>> = {}
-      for (const { date, rows } of results) {
-        for (const row of rows) {
-          ;(map[row.studentId] ||= {})[date] = row.status
+    http
+      .get<{ studentId: string; date: string; status: string }[]>('/v1/attendance/absences', {
+        params: { groupId: activeGroupId, from: firstDate, to: lastDate },
+      })
+      .then((r) => {
+        if (cancelled) return
+        const map: Record<string, Record<string, string>> = {}
+        for (const row of r.data || []) {
+          ;(map[row.studentId] ||= {})[String(row.date).slice(0, 10)] = row.status
         }
-      }
-      setAttendanceMap(map)
-    })
+        setAttendanceMap(map)
+      })
+      .catch(() => {
+        // Не прочитали: показанные отметки остаются, а не пропадают.
+        if (!cancelled) {
+          message.warning({ content: uiText("Не удалось загрузить отметки «не был»"), key: 'absences-load' })
+        }
+      })
     return () => {
       cancelled = true
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeGroupId, colsKey, attendanceVersion])
+  }, [activeGroupId, firstDate, lastDate, attendanceVersion])
 
   const absentStatusOf = (studentId: string, date: string): string | null => {
     const s = attendanceMap[studentId]?.[date]
