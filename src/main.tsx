@@ -20,6 +20,20 @@ import { buildAntdTheme } from './theme/antdTheme'
 // Язык дат (dayjs) и атрибут lang у <html> ставит хранилище языка при загрузке и при смене.
 dayjs.locale(useLangStore.getState().lang)
 
+// После выкладки у уже открытой вкладки пропадают старые файлы экранов (например, карты школ): вместо
+// ошибки загружаем страницу заново. Не чаще раза в минуту, чтобы не зациклиться, если файл правда недоступен.
+window.addEventListener('vite:preloadError', (event) => {
+  event.preventDefault()
+  try {
+    const last = Number(sessionStorage.getItem('chunkReloadAt') || 0)
+    if (Date.now() - last < 60_000) return
+    sessionStorage.setItem('chunkReloadAt', String(Date.now()))
+  } catch {
+    return
+  }
+  window.location.reload()
+})
+
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: { refetchOnWindowFocus: false, staleTime: 60_000 },

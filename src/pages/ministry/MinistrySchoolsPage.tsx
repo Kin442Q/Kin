@@ -134,7 +134,7 @@ export default function MinistrySchoolsPage() {
               type="info"
               showIcon
               style={{ marginBottom: 12 }}
-              message={uiText('У {0} школ не указаны координаты — на карте их нет. Координаты школа задаёт в своих настройках.', withoutCoords)}
+              message={uiText('У {0} школ не указаны координаты — на карте они показаны примерно, по району. Точное место школа задаёт в своих настройках.', withoutCoords)}
             />
           )}
           <Suspense fallback={<Skeleton active paragraph={{ rows: 10 }} />}>

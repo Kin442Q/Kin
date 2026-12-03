@@ -10,7 +10,9 @@ import { SP, SproutKPI, SproutPageHeader } from '../../components/sprout'
 import { ministryApi, type MinistryOverview } from '../../api/ministryApi'
 import { HeatCell, MinistryFilterBar, num, pct, placeName, useMinistryFilters, useMinistryQuery } from './shared'
 
-import { BandsChart, CompareChart, TrendChart, type CompareItem } from './charts'
+import { BandsChart, TrendChart, type CompareItem } from './charts'
+import CompareList from './CompareList'
+import { placeSchools } from './placeCoords'
 import { TableTitle, helpColumns } from '../../components/TableHelp'
 import { ministryHelp, ministryTables } from './help'
 
@@ -46,7 +48,10 @@ export default function MinistryOverviewPage() {
     enabled: mode === 'districts',
   })
   const schoolRows = useMemo(() => schoolsQ.data?.schools ?? [], [schoolsQ.data])
-  const located = schoolRows.filter((s) => s.latitude != null && s.longitude != null).length
+  // На карте школа стоит точно (координаты заданы) или примерно (по своему городу или району).
+  const placed = useMemo(() => placeSchools(schoolRows), [schoolRows])
+  const exactOnMap = placed.filter((p) => p.exact).length
+  const approxOnMap = placed.length - exactOnMap
 
   const compareItems: CompareItem[] = useMemo(() => {
     if (mode === 'schools') {
@@ -167,7 +172,7 @@ export default function MinistryOverviewPage() {
             {overview.isLoading || schoolsQ.isLoading || (mode === 'districts' && districtsQ.isLoading) ? (
               <Skeleton active paragraph={{ rows: 5 }} />
             ) : (
-              <CompareChart items={compareItems} />
+              <CompareList items={compareItems} />
             )}
           </Card>
 
@@ -176,13 +181,13 @@ export default function MinistryOverviewPage() {
             style={{ marginBottom: 16 }}
             extra={
               <span style={{ fontSize: 12, color: SP.muted }}>
-                {uiText('Цвет метки — средний балл: красный — низкий, зелёный — высокий, серый — нет оценок, фиолетовый — проверить шкалу. На карте школ: {0} из {1}', located, schoolRows.length)}
+                {uiText('Точное место: {0} · примерно, по району: {1}', exactOnMap, approxOnMap)}
               </span>
             }
           >
             {schoolsQ.isLoading ? (
               <Skeleton active paragraph={{ rows: 6 }} />
-            ) : located > 0 ? (
+            ) : exactOnMap + approxOnMap > 0 ? (
               <Suspense fallback={<Skeleton active paragraph={{ rows: 6 }} />}>
                 <SchoolsMap schools={schoolRows} height={420} />
               </Suspense>
