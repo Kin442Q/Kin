@@ -30,6 +30,7 @@ import { useDataStore } from '../store/dataStore'
 import { useAuthStore } from '../store/authStore'
 import { useFeature } from '../hooks/useFeature'
 import { termsApi, type TermDto } from '../api/termsApi'
+import { matchesName } from '../lib/studentSearch'
 import { termGradesApi, type TermGradeItem } from '../api/termGradesApi'
 import TermGradeModal from '../components/TermGradeModal'
 import { http } from '../api'
@@ -334,13 +335,7 @@ export default function GradesPage() {
   const visibleChildren = useMemo(() => {
     let list = children
     if (activeGroupId) list = list.filter((c) => c.groupId === activeGroupId)
-    if (search.trim()) {
-      const q = search.toLowerCase()
-      list = list.filter((c) =>
-        (c.firstName + ' ' + c.lastName).toLowerCase().includes(q),
-      )
-    }
-    return list
+    return list.filter((c) => matchesName(c, search))
   }, [children, activeGroupId, search, uiLanguage()])
 
   const gradesByStudent = useMemo(() => {

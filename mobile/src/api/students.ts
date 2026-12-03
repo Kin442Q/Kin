@@ -4,6 +4,7 @@ export interface StudentDto {
   id: string
   firstName: string
   lastName: string
+  middleName?: string | null
   photoUrl: string | null
   groupId: string | null
   status: 'ACTIVE' | 'ARCHIVED' | 'WAITLIST'

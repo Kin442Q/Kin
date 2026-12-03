@@ -4,13 +4,14 @@ import {
   ActivityIndicator,
   Alert,
   FlatList,
+  Keyboard,
   Pressable,
   RefreshControl,
   View,
 } from 'react-native'
-import { Text } from '../components/Text'
+import { Text, TextInput } from '../components/Text'
 import dayjs from 'dayjs'
-import { ChevronLeft, Plus, BookMarked, ListChecks, Lock } from 'lucide-react-native'
+import { CalendarDays, ChevronLeft, Plus, BookMarked, ListChecks, Lock, Search, X } from 'lucide-react-native'
 
 import Screen from '../components/Screen'
 import Card from '../components/Card'
@@ -23,7 +24,11 @@ import { Field, Select } from '../components/Field'
 import { colors, radius, shadow } from '../theme/colors'
 import { themedStyles } from '../theme/themedStyles'
 import { gradeTone } from '../lib/gradeStyle'
-import { notifyError } from '../lib/notify'
+import { notify, notifyError } from '../lib/notify'
+import LessonCalendar from '../components/LessonCalendar'
+import { matchesName } from '../lib/studentSearch'
+import { addDays, dayStatus, findLessonDay, lessonWeekdays, type LessonDayRules } from '../lib/lessonDays'
+import { scheduleApi, type ScheduleLesson } from '../api/schedule'
 import { useMyClasses } from '../lib/useMyClasses'
 import TermGradeSheet from '../components/TermGradeSheet'
 import Btn from '../components/Btn'
@@ -65,6 +70,8 @@ export default function TeacherGradesScreen() {
 
   // Выбранный ученик: оценка с клавиатуры внизу ставится ему и выбор переходит к следующему.
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  // Поиск по ФИО в списке класса
+  const [query, setQuery] = useState('')
 
   const [students, setStudents] = useState<StudentDto[]>([])
   const [subjects, setSubjects] = useState<SubjectDto[]>([])
@@ -91,6 +98,11 @@ export default function TeacherGradesScreen() {
   const attendanceOn = hasFeature(user, 'attendance')
   const [absences, setAbsences] = useState<Record<string, AttendanceStatus>>({})
   const absenceRequest = useRef(0)
+
+  // Расписание выбранного класса: оценку и «не был» можно поставить только в день урока
+  const [schedule, setSchedule] = useState<{ groupId: string; lessons: ScheduleLesson[]; failed: boolean } | null>(null)
+  const scheduleRequest = useRef(0)
+  const [calendarOpen, setCalendarOpen] = useState(false)
 
   // Быстрый ввод
   const [editingStudent, setEditingStudent] = useState<StudentDto | null>(null)
@@ -156,6 +168,7 @@ export default function TeacherGradesScreen() {
   useEffect(() => {
     setSelectedId(null)
     setEditingStudent(null)
+    setQuery('')
     void loadStudents()
   }, [loadStudents])
 
@@ -248,6 +261,24 @@ export default function TeacherGradesScreen() {
     void reloadAbsences()
   }, [reloadAbsences])
 
+  const loadSchedule = useCallback(async () => {
+    if (!groupId) return
+    // Отвечает только последний запрос: расписание другого класса не должно подмениться
+    const request = ++scheduleRequest.current
+    try {
+      const list = await scheduleApi.list(groupId)
+      if (request !== scheduleRequest.current) return
+      setSchedule({ groupId, lessons: list.filter((l) => l.groupId === groupId), failed: false })
+    } catch {
+      // Раздел расписания выключен или нет связи: дни не проверить, об этом сказано под календарём
+      if (request === scheduleRequest.current) setSchedule({ groupId, lessons: [], failed: true })
+    }
+  }, [groupId])
+
+  useEffect(() => {
+    void loadSchedule()
+  }, [loadSchedule])
+
   const applyTermGrade = (item: TermGradeItem) => {
     termRequest.current++
     setTermGrades((prev) =>
@@ -286,9 +317,47 @@ export default function TeacherGradesScreen() {
     return map
   }, [gradesByStudent, uiLanguage()])
 
+  // Пока расписание грузится, ничего не сохраняем: иначе оценка успела бы уйти в день без урока
+  const scheduleLoading = !!groupId && schedule?.groupId !== groupId
+  const rules = useMemo<LessonDayRules>(() => {
+    const inClass = new Set(students.map((x) => x.id))
+    return {
+      today,
+      weekdays:
+        schedule && schedule.groupId === groupId && activeSubjectId
+          ? lessonWeekdays(schedule.lessons, activeSubjectId, user?.id)
+          : null,
+      terms,
+      graded: new Set(grades.filter((g) => inClass.has(g.studentId)).map((g) => g.date.slice(0, 10))),
+    }
+  }, [today, schedule, groupId, activeSubjectId, user?.id, terms, grades, students])
+
+  const visibleStudents = useMemo(() => students.filter((x) => matchesName(x, query)), [students, query])
+  // Клавиатура только для ученика, которого видно: иначе поиск спрятал бы его, а оценка ушла бы ему
+  const shownId = visibleStudents.some((x) => x.id === selectedId) ? selectedId : null
+
+  /** Окно оценки. Дата — сегодня; если сегодня урока нет, сразу открываем календарь. */
+  const openGrade = (student: StudentDto) => {
+    setEditingStudent(student)
+    setDate(today)
+    setCalendarOpen(!scheduleLoading && dayStatus(today, rules) !== 'ok')
+    setType('CLASSWORK')
+    setComment('')
+  }
+
+  /** Оценка за дату вне показанной четверти или месяца не появится в списке — говорим, что она сохранилась. */
+  const noticeOutOfRange = (day: string) => {
+    if (day >= range.from && day <= range.to) return
+    notify.success(
+      uiText("Сохранено за {0}", dayjs(day).format('D MMMM')),
+      uiText("Эта дата вне показанной четверти или месяца."),
+    )
+  }
+
   /** Мгновенно ставит оценку value текущему editingStudent. */
   const quickSave = async (value: number) => {
     if (!editingStudent || !activeSubjectId || !ready) return
+    if (scheduleLoading || dayStatus(date, rules) !== 'ok') return
     setSaving(true)
     try {
       await schoolApi.createGrade({
@@ -302,6 +371,7 @@ export default function TeacherGradesScreen() {
       setEditingStudent(null)
       setComment('')
       setType('CLASSWORK')
+      noticeOutOfRange(date)
       void reloadGrades()
       void reloadTermGrades()
     } catch (e) {
@@ -314,6 +384,7 @@ export default function TeacherGradesScreen() {
   /** Оценка с клавиатуры: сегодняшняя оценка за урок выбранному ученику, затем — следующий по списку. */
   const padSave = async (value: number) => {
     if (!selectedId || !activeSubjectId || !ready) return
+    if (scheduleLoading || dayStatus(today, rules) !== 'ok') return
     setSaving(true)
     try {
       await schoolApi.createGrade({
@@ -356,6 +427,11 @@ export default function TeacherGradesScreen() {
 
   /** Следующий по списку после отмеченного (как после оценки с клавиатуры). */
   const selectNext = (studentId: string) => {
+    // При поиске дальше по списку не идём: искали конкретного ученика, следующий нажим не должен уйти другому
+    if (query.trim()) {
+      setSelectedId(null)
+      return
+    }
     const i = students.findIndex((s) => s.id === studentId)
     setSelectedId(students[Math.min(i + 1, students.length - 1)]?.id ?? studentId)
   }
@@ -363,6 +439,7 @@ export default function TeacherGradesScreen() {
   /** «Не был сегодня» с клавиатуры внизу. */
   const padAbsent = async () => {
     if (!selectedId || !ready) return
+    if (scheduleLoading || dayStatus(today, rules) !== 'ok') return
     if (hasGradeOn(selectedId, today)) {
       Alert.alert(uiText("Не был"), uiText("За этот день уже есть оценка, поэтому «не был» поставить нельзя."))
       return
@@ -420,13 +497,35 @@ export default function TeacherGradesScreen() {
   // Отсутствующему оценку не ставим (как в веб-журнале): сначала снимают отметку.
   const padStatus = selectedId ? statusOn(selectedId, today) : undefined
   const modalStatus = editingStudent ? statusOn(editingStudent.id, date) : undefined
-  const modalAbsentBlock = !editingStudent
-    ? null
-    : date > today
-      ? uiText("«Не был» нельзя поставить на будущий день.")
-      : hasGradeOn(editingStudent.id, date)
-        ? uiText("За этот день уже есть оценка, поэтому «не был» поставить нельзя.")
-        : null
+  const modalAbsentBlock =
+    editingStudent && hasGradeOn(editingStudent.id, date)
+      ? uiText("За этот день уже есть оценка, поэтому «не был» поставить нельзя.")
+      : null
+
+  // Дни без урока: клавиатура «за сегодня» и окно оценки молчат, пока не выбран день урока
+  const todayState = dayStatus(today, rules)
+  const todayBlock =
+    scheduleLoading || todayState === 'ok'
+      ? null
+      : todayState === 'holiday'
+        ? uiText("Сегодня каникулы. Выберите дату урока ниже.")
+        : uiText("Сегодня по расписанию нет урока по этому предмету. Выберите дату урока ниже.")
+  const padOff = saving || scheduleLoading || !!padStatus || !!todayBlock
+  const dateState = dayStatus(date, rules)
+  const dateBlock =
+    scheduleLoading || dateState === 'ok'
+      ? null
+      : dateState === 'holiday'
+        ? uiText("В этот день каникулы.")
+        : uiText("В этот день по расписанию нет урока по этому предмету.")
+  const dateOff = scheduleLoading || !!dateBlock
+  const prevLesson = findLessonDay(addDays(date, -1), -1, rules)
+  const nextLesson = findLessonDay(addDays(date, 1), 1, rules)
+  const calendarHint = schedule?.failed
+    ? uiText("Не удалось проверить расписание, поэтому доступны все прошедшие дни, кроме воскресенья.")
+    : !rules.weekdays
+      ? uiText("Расписание этого предмета не заведено, поэтому доступны все прошедшие дни, кроме воскресенья.")
+      : uiText("Серые дни — без урока по расписанию.")
 
   return (
     <Screen>
@@ -438,15 +537,16 @@ export default function TeacherGradesScreen() {
       </View>
 
       <FlatList
-        data={ready ? students : []}
+        data={ready ? visibleStudents : []}
         keyExtractor={(s) => s.id}
+        keyboardShouldPersistTaps="handled"
         contentContainerStyle={styles.list}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
             onRefresh={() => {
               setRefreshing(true)
-              void Promise.all([reload(), reloadClasses(), loadStudents(), reloadGrades(), reloadTermGrades(), reloadAbsences()])
+              void Promise.all([reload(), reloadClasses(), loadStudents(), reloadGrades(), reloadTermGrades(), reloadAbsences(), loadSchedule()])
             }}
             tintColor={colors.primary}
           />
@@ -533,6 +633,32 @@ export default function TeacherGradesScreen() {
                 </View>
               </View>
             )}
+
+            {ready && students.length > 0 && (
+              <View style={styles.search}>
+                <Search size={18} color={colors.muted} />
+                <TextInput
+                  value={query}
+                  onChangeText={setQuery}
+                  placeholder={uiText("Поиск по ФИО")}
+                  placeholderTextColor={colors.muted}
+                  autoCorrect={false}
+                  returnKeyType="search"
+                  accessibilityLabel={uiText("Поиск по ФИО")}
+                  style={styles.searchInput}
+                />
+                {query ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={uiText("Очистить поиск")}
+                    onPress={() => setQuery('')}
+                    hitSlop={12}
+                  >
+                    <X size={18} color={colors.muted} />
+                  </Pressable>
+                ) : null}
+              </View>
+            )}
           </View>
         }
         ItemSeparatorComponent={() => <View style={{ height: 8 }} />}
@@ -548,7 +674,11 @@ export default function TeacherGradesScreen() {
           const termTone = gradeTone(term?.value, termData?.scaleMax)
           return (
             <Pressable
-              onPress={() => setSelectedId(item.id)}
+              onPress={() => {
+                // Убрать клавиатуру телефона, чтобы клавиатура оценок внизу была видна
+                Keyboard.dismiss()
+                setSelectedId(item.id)
+              }}
               accessibilityRole="button"
               accessibilityState={{ selected }}
               accessibilityLabel={uiText("Выбрать: {0}", fullName)}
@@ -621,12 +751,7 @@ export default function TeacherGradesScreen() {
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel={uiText("Добавить")}
-                    onPress={() => {
-                      setEditingStudent(item)
-                      setDate(today)
-                      setType('CLASSWORK')
-                      setComment('')
-                    }}
+                    onPress={() => openGrade(item)}
                     style={styles.addBtn}
                   >
                     <Plus size={18} color={colors.primaryDeep} />
@@ -659,6 +784,8 @@ export default function TeacherGradesScreen() {
             <View style={styles.empty}>
               <ActivityIndicator color={colors.primary} />
             </View>
+          ) : students.length > 0 ? (
+            <EmptyState title={uiText("Никого не нашли")} />
           ) : (
             <EmptyState title={uiText("В этом классе пока никого нет")} />
           )
@@ -666,7 +793,7 @@ export default function TeacherGradesScreen() {
       />
 
       {/* Клавиатура оценок: выбрали ученика — нажали оценку — она сохранилась, выбран следующий */}
-      {ready && selectedId && (
+      {ready && shownId && (
         <View style={styles.keypad}>
           <Text style={styles.keypadFor} numberOfLines={1}>
             {" " + uiText("Оценка для:")}{' '}
@@ -678,19 +805,20 @@ export default function TeacherGradesScreen() {
             </Text>
             {` · ${group?.name} · ${subject?.name}`}
           </Text>
+          {todayBlock ? <Text style={styles.keypadBlock}>{todayBlock}</Text> : null}
           <View style={styles.keys}>
             {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((v) => {
               const tone = gradeTone(v)
               return (
                 <Pressable
                   key={v}
-                  disabled={saving || !!padStatus}
+                  disabled={padOff}
                   onPress={() => padSave(v)}
                   accessibilityRole="button"
                   accessibilityLabel={uiText("Оценка {0}", v)}
                   style={({ pressed }) => [
                     styles.key,
-                    { backgroundColor: tone.bg, opacity: saving || padStatus ? 0.5 : 1 },
+                    { backgroundColor: tone.bg, opacity: padOff ? 0.5 : 1 },
                     pressed && { transform: [{ scale: 0.95 }] },
                   ]}
                 >
@@ -714,18 +842,14 @@ export default function TeacherGradesScreen() {
                 {uiText("{0} сегодня · убрать отметку", absenceMark(padStatus).label)}
               </Btn>
             ) : (
-              <Btn block size="sm" variant="secondary" disabled={saving} onPress={() => void padAbsent()}>
+              <Btn block size="sm" variant="secondary" disabled={padOff} onPress={() => void padAbsent()}>
                 {uiText("Не был сегодня («н»)")}
               </Btn>
             ))}
           <Pressable
             onPress={() => {
               const s = students.find((x) => x.id === selectedId)
-              if (!s) return
-              setEditingStudent(s)
-              setDate(today)
-              setType('CLASSWORK')
-              setComment('')
+              if (s) openGrade(s)
             }}
             accessibilityRole="button"
           >
@@ -762,31 +886,58 @@ export default function TeacherGradesScreen() {
             : uiText("Оценка")
         }
       >
-        {/* Дата */}
+        {/* Дата: стрелки прыгают по дням уроков, нажатие на дату открывает календарь */}
         <View style={styles.modalDayBar}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={uiText("Предыдущий день")}
-            onPress={() => setDate(dayjs(date).subtract(1, 'day').format('YYYY-MM-DD'))}
+            accessibilityLabel={uiText("Предыдущий урок")}
+            disabled={scheduleLoading || !prevLesson}
+            onPress={() => prevLesson && setDate(prevLesson)}
             hitSlop={8}
-            style={styles.dayBtn}
+            style={[styles.dayBtn, !prevLesson && styles.dayBtnOff]}
           >
             <ChevronLeft size={18} color={colors.text} />
           </Pressable>
-          <Text style={styles.modalDayLabel}>
-            {dayjs(date).format('dd, D MMMM')}
-            {date === today ? uiText("· сегодня") : ''}
-          </Text>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={uiText("Следующий день")}
-            onPress={() => setDate(dayjs(date).add(1, 'day').format('YYYY-MM-DD'))}
+            accessibilityLabel={uiText("Выбрать дату в календаре")}
+            accessibilityState={{ expanded: calendarOpen }}
+            onPress={() => setCalendarOpen((open) => !open)}
+            style={styles.modalDayPick}
+          >
+            <CalendarDays size={16} color={colors.primaryDeep} />
+            <Text style={styles.modalDayLabel}>
+              {dayjs(date).format('dd, D MMMM')}
+              {date === today ? uiText("· сегодня") : ''}
+            </Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={uiText("Следующий урок")}
+            disabled={scheduleLoading || !nextLesson}
+            onPress={() => nextLesson && setDate(nextLesson)}
             hitSlop={8}
-            style={styles.dayBtn}
+            style={[styles.dayBtn, !nextLesson && styles.dayBtnOff]}
           >
             <ChevronLeft size={18} color={colors.text} style={{ transform: [{ rotate: '180deg' }] }} />
           </Pressable>
         </View>
+
+        {calendarOpen && (
+          <View style={{ gap: 6 }}>
+            <LessonCalendar
+              value={date}
+              today={today}
+              isDisabled={(day) => scheduleLoading || dayStatus(day, rules) !== 'ok'}
+              onSelect={(day) => {
+                setDate(day)
+                setCalendarOpen(false)
+              }}
+            />
+            <Text style={styles.gradePadLabel}>{calendarHint}</Text>
+          </View>
+        )}
+        {dateBlock ? <Text style={styles.keypadBlock}>{dateBlock}</Text> : null}
 
         <Select<GradeType>
           label={uiText("Тип")}
@@ -816,13 +967,13 @@ export default function TeacherGradesScreen() {
           {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((v) => (
             <Pressable
               key={v}
-              disabled={saving || !!modalStatus}
+              disabled={saving || dateOff || !!modalStatus}
               onPress={() => quickSave(v)}
               style={({ pressed }) => [
                 styles.gradeKey,
                 {
                   backgroundColor: gradeColor(v),
-                  opacity: saving || modalStatus ? 0.5 : pressed ? 0.8 : 1,
+                  opacity: saving || dateOff || modalStatus ? 0.5 : pressed ? 0.8 : 1,
                 },
                 pressed && { transform: [{ scale: 0.95 }] },
               ]}
@@ -847,9 +998,11 @@ export default function TeacherGradesScreen() {
               <Btn
                 block
                 variant="danger"
-                disabled={saving || !!modalAbsentBlock}
+                disabled={saving || dateOff || !!modalAbsentBlock}
                 onPress={async () => {
-                  if (await markAttendance(editingStudent.id, date, 'ABSENT')) setEditingStudent(null)
+                  if (!(await markAttendance(editingStudent.id, date, 'ABSENT'))) return
+                  setEditingStudent(null)
+                  noticeOutOfRange(date)
                 }}
               >
                 {uiText("Не был в этот день («н»)")}
@@ -891,6 +1044,17 @@ const styles = themedStyles(() => ({
     paddingBottom: 8,
   },
   list: { padding: 16, paddingBottom: 40 },
+  search: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 14,
+    borderRadius: radius.md,
+    backgroundColor: colors.field,
+    borderWidth: 1.5,
+    borderColor: colors.border,
+  },
+  searchInput: { flex: 1, fontSize: 15, fontWeight: '600', color: colors.text, paddingVertical: 11 },
   section: {
     fontSize: 12,
     color: colors.muted,
@@ -978,6 +1142,9 @@ const styles = themedStyles(() => ({
     paddingVertical: 6,
   },
   modalDayLabel: { fontSize: 14, fontWeight: '700', color: colors.text },
+  modalDayPick: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, minHeight: 36 },
+  dayBtnOff: { opacity: 0.3 },
+  keypadBlock: { fontSize: 13, fontWeight: '700', color: colors.roseDeep, textAlign: 'center' },
   gradePadLabel: {
     fontSize: 12,
     color: colors.muted,
