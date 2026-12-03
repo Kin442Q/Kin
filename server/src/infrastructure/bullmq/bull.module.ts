@@ -13,6 +13,7 @@ export const QUEUE_MONTHLY_REPORT = 'monthly-report'
 export const QUEUE_AUDIT_LOG = 'audit-log'
 export const QUEUE_FILES_CLEANUP = 'files-cleanup'
 export const QUEUE_ATTENDANCE_NOTICE = 'attendance-notice'
+export const QUEUE_GRADE_REMINDER = 'grade-reminder'
 
 @Global()
 @Module({
@@ -40,6 +41,7 @@ export const QUEUE_ATTENDANCE_NOTICE = 'attendance-notice'
       { name: QUEUE_AUDIT_LOG },
       { name: QUEUE_FILES_CLEANUP },
       { name: QUEUE_ATTENDANCE_NOTICE },
+      { name: QUEUE_GRADE_REMINDER },
     ),
   ],
   exports: [BullModule],

@@ -74,6 +74,48 @@ export class PushService {
     await this.deliver(users, payload)
   }
 
+  /** Кому из этих пользователей по ключу onceKey уже отправляли (см. sendToUsersOnce). */
+  async sentOnce(userIds: string[], onceKey: string): Promise<Set<string>> {
+    const rows = await this.prisma.notification.findMany({
+      where: { id: { in: userIds.map((id) => this.onceId(onceKey, id)) } },
+      select: { userId: true },
+    })
+    return new Set(rows.flatMap((r) => (r.userId ? [r.userId] : [])))
+  }
+
+  private onceId(onceKey: string, userId: string): string {
+    return `${onceKey}:${userId}`
+  }
+
+  /**
+   * Уведомление, которое каждый получает не больше одного раза на ключ onceKey (например «напоминание за такое-то
+   * число»). id записи в «Оповещениях» собирается из ключа и получателя, поэтому повтор (перезапуск сервера, второй
+   * экземпляр, повтор задания) упирается в первичный ключ базы и ничего не отправляет. Сначала запись, потом push:
+   * при сбое между ними push не дойдёт, зато и дважды не придёт.
+   *
+   * Возвращает, скольким отправлено сейчас.
+   */
+  async sendToUsersOnce(
+    userIds: string[],
+    onceKey: string,
+    payload: Omit<PushPayload, 'to'>,
+  ): Promise<number> {
+    if (!userIds.length) return 0
+    const users = await this.prisma.user.findMany({
+      where: { id: { in: userIds }, isActive: true },
+      select: { id: true, expoPushToken: true },
+    })
+    if (!users.length) return 0
+    const created = await this.prisma.notification.createManyAndReturn({
+      data: users.map((u) => ({ id: this.onceId(onceKey, u.id), ...this.row(u.id, payload) })),
+      skipDuplicates: true,
+      select: { userId: true },
+    })
+    const fresh = new Set(created.map((n) => n.userId))
+    await this.pushTo(users.filter((u) => fresh.has(u.id)), payload)
+    return fresh.size
+  }
+
   /** Уведомить родителей заданной группы. Учитель и админы не получают. */
   async sendToGroupParents(
     groupId: string,
@@ -159,9 +201,16 @@ export class PushService {
       this.logger.warn(`Не удалось записать оповещения: ${(e as Error).message}`),
     )
 
-    // Один токен — одно сообщение, даже если им пользуются два аккаунта.
+    await this.pushTo([...byId.values()], payload)
+  }
+
+  /** Push тем, у кого есть токен. Один токен — одно сообщение, даже если им пользуются два аккаунта. */
+  private async pushTo(
+    recipients: Recipient[],
+    payload: Omit<PushPayload, 'to'>,
+  ): Promise<void> {
     const tokens = new Set<string>()
-    for (const r of byId.values()) if (r.expoPushToken) tokens.add(r.expoPushToken)
+    for (const r of recipients) if (r.expoPushToken) tokens.add(r.expoPushToken)
     if (!tokens.size) return
     await this.send([...tokens].map((to) => ({ ...payload, to })))
   }
@@ -172,15 +221,19 @@ export class PushService {
     payload: Omit<PushPayload, 'to'>,
   ): Promise<void> {
     await this.prisma.notification.createMany({
-      data: userIds.map((userId) => ({
-        userId,
-        title: payload.title,
-        description: payload.body,
-        type: 'INFO' as const,
-        channel: 'IN_APP' as const,
-        payload: (payload.data ?? undefined) as Prisma.InputJsonValue | undefined,
-      })),
+      data: userIds.map((userId) => this.row(userId, payload)),
     })
+  }
+
+  private row(userId: string, payload: Omit<PushPayload, 'to'>) {
+    return {
+      userId,
+      title: payload.title,
+      description: payload.body,
+      type: 'INFO' as const,
+      channel: 'IN_APP' as const,
+      payload: (payload.data ?? undefined) as Prisma.InputJsonValue | undefined,
+    }
   }
 
   /** Низкоуровневая отправка пачкой. Не пробрасывает ошибки наверх. */

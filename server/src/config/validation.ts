@@ -37,6 +37,12 @@ export const envValidationSchema = Joi.object({
   /** Адреса (через запятую), куда писать об ошибках сервера. Нужен RESEND_API_KEY. */
   ALERT_EMAIL: Joi.string().optional().allow(''),
 
+  /** Когда напоминать учителям об оценках: «ЧЧ:ММ» по Душанбе (по умолчанию 08:30) или «off». */
+  GRADE_REMINDER_TIME: Joi.string().optional().allow(''),
+  /** Напоминание после уроков: минут после последнего урока (15) или «off»; время без расписания (15:00) или «off». */
+  GRADE_FOLLOWUP_DELAY_MINUTES: Joi.string().optional().allow(''),
+  GRADE_FOLLOWUP_NO_SCHEDULE_TIME: Joi.string().optional().allow(''),
+
   TELEGRAM_BOT_TOKEN: Joi.string().optional().allow(''),
   TELEGRAM_CHAT_ID: Joi.string().optional().allow(''),
 

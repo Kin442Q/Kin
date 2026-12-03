@@ -1,6 +1,6 @@
 /**
  * Куда вести по уведомлению: одна таблица на тап по push-баннеру и на тап по строке в списке «Оповещения».
- * data.kind задаёт сервер (server/src/modules/**): chat, absence, grade, homework, payment, diary, meeting, notice.
+ * data.kind задаёт сервер (server/src/modules/**): chat, absence, grade, grade-reminder, homework, payment, diary, meeting, notice.
  *
  * Возвращает маршрут для navigation.navigate(name, params) либо null, если для этой роли открывать нечего.
  */
@@ -27,6 +27,10 @@ export function noticeTarget(data: unknown, role?: string | null): NoticeTarget 
     if (kind === 'grade' || kind === 'homework') {
       return { name: 'Tabs', params: { screen: 'ParentGrades' } }
     }
+  }
+  // Учитель — напоминание поставить оценки открывает журнал
+  if (isTeacher && kind === 'grade-reminder') {
+    return { name: 'Tabs', params: { screen: 'TeacherGrades' } }
   }
   // Учитель — домашние задания
   if (isTeacher && kind === 'homework') {

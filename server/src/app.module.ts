@@ -37,6 +37,7 @@ import { DiaryModule } from './modules/diary/diary.module'
 import { SchoolModule } from './modules/school/school.module'
 import { DirectorReportsModule } from './modules/director-reports/director-reports.module'
 import { PushModule } from './modules/push/push.module'
+import { GradeReminderModule } from './modules/grade-reminder/grade-reminder.module'
 import { TermsModule } from './modules/terms/terms.module'
 import { TermGradesModule } from './modules/term-grades/term-grades.module'
 import { ChatModule } from './modules/chat/chat.module'
@@ -117,6 +118,7 @@ import { LoggingInterceptor } from './common/interceptors/logging.interceptor'
     SchoolModule,
     DirectorReportsModule,
     PushModule,
+    GradeReminderModule,
     TermsModule,
     TermGradesModule,
     ChatModule,

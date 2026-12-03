@@ -67,6 +67,16 @@ export const configuration = () => ({
       .filter(Boolean),
   },
 
+  // Напоминания учителям об оценках. Разбор и значения по умолчанию — modules/grade-reminder.
+  reminders: {
+    /** Утреннее: «ЧЧ:ММ» по Душанбе (08:30) или «off». */
+    gradeTime: process.env.GRADE_REMINDER_TIME,
+    /** Второе, тем кто ничего не отметил: минут после последнего урока (15) или «off». */
+    followupDelay: process.env.GRADE_FOLLOWUP_DELAY_MINUTES,
+    /** Когда слать второе, если расписания нет: «ЧЧ:ММ» (15:00) или «off». */
+    noScheduleTime: process.env.GRADE_FOLLOWUP_NO_SCHEDULE_TIME,
+  },
+
   telegram: {
     botToken: process.env.TELEGRAM_BOT_TOKEN,
     chatId: process.env.TELEGRAM_CHAT_ID,
