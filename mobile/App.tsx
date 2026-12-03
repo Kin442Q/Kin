@@ -55,8 +55,10 @@ export default function App() {
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
         <QueryClientProvider client={queryClient}>
-          {/* При смене темы дерево собирается заново: экраны читают цвета активной палитры */}
-          <Fragment key={scheme}>
+          {/* При смене темы или языка дерево собирается заново: экраны читают цвета активной палитры и
+              тексты через uiText() в момент отрисовки, а сами на смену языка не подписаны.
+              Место в навигации при этом сохраняется (navigation/index.tsx). */}
+          <Fragment key={`${scheme}:${lang}`}>
             <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
             <RootNavigator />
             <NoticeHost />

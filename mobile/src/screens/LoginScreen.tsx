@@ -1,6 +1,6 @@
 import { localizeCopy, uiText } from '../i18n/uiText'
 import LanguageSwitcher from '../components/LanguageSwitcher'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   ActivityIndicator,
   Alert,
@@ -30,6 +30,9 @@ const ROLES: { key: Role; label: string; Icon: typeof User }[] = localizeCopy([
   { key: 'student', label: 'Ученик', Icon: GraduationCap },
 ])
 
+// Смена языка пересобирает экраны: выбранная роль и набранный логин переживают это (пароль — нет).
+let languageDraft: { role: Role; emailOrPhone: string } | null = null
+
 /**
  * Вход: заставка-макет «Вход». Сверху знак и название, заголовок «Хуш омадед!», ниже стеклянная карточка с выбором
  * «Учитель · Родитель · Ученик», полями и кнопкой «Войти». Сама роль берётся из аккаунта; вкладка меняет только
@@ -40,11 +43,15 @@ export default function LoginScreen() {
   const loginWithLink = useAuthStore((s) => s.loginWithLink)
   const loading = useAuthStore((s) => s.loading)
 
-  const [emailOrPhone, setEmailOrPhone] = useState('')
+  const [draft] = useState(() => languageDraft)
+  useEffect(() => {
+    languageDraft = null
+  }, [])
+  const [emailOrPhone, setEmailOrPhone] = useState(draft?.emailOrPhone ?? '')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [focused, setFocused] = useState<'login' | 'password' | null>(null)
-  const [role, setRole] = useState<Role>('parent')
+  const [role, setRole] = useState<Role>(draft?.role ?? 'parent')
   // Ученик может войти и по личной ссылке от классного руководителя вместо логина и пароля
   const [linkMode, setLinkMode] = useState(false)
   const [linkText, setLinkText] = useState('')
@@ -187,7 +194,7 @@ export default function LoginScreen() {
         <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
           <View style={styles.logoBlock}>
             <Logo size={17} />
-            <LanguageSwitcher />
+            <LanguageSwitcher onBeforeChange={() => { languageDraft = { role, emailOrPhone } }} />
           </View>
 
           <Text style={styles.heroTitle}>{uiText("Добро пожаловать!")}</Text>

@@ -244,19 +244,23 @@ function MainNavigator() {
 
 const navRef = createNavigationContainerRef<any>()
 
-// Смена темы перемонтирует дерево: запоминаем, где был человек, чтобы вернуть его на тот же экран.
+// Смена темы или языка перемонтирует дерево: запоминаем, где был человек, чтобы вернуть его на тот же экран.
 let savedNavState: NavigationState | undefined
 let savedNavUser: string | undefined
+// И уведомление, по которому уже перешли: после перемонтирования телефон отдаёт его снова как «последнее».
+let openedResponseId: string | undefined
 
 /**
  * Куда переходить при тапе по уведомлению — по data.kind (таблица в lib/noticeRoute.ts, она же ведёт и по
  * строкам списка «Оповещения»): chat → чат, absence/diary/payment/meeting/notice → главная родителя,
  * grade/homework → оценки родителя или ДЗ учителя.
  */
-function handleNotificationTap(data: unknown, role?: string) {
+function handleNotificationTap(response: Notifications.NotificationResponse, role?: string) {
   if (!navRef.isReady()) return
-  const target = noticeTarget(data, role)
-  if (target) navRef.navigate(target.name, target.params)
+  const target = noticeTarget(response.notification.request.content.data, role)
+  if (!target) return
+  openedResponseId = response.notification.request.identifier
+  navRef.navigate(target.name, target.params)
 }
 
 export default function RootNavigator() {
@@ -283,14 +287,9 @@ export default function RootNavigator() {
     // Холодный старт по уведомлению
     Notifications.getLastNotificationResponseAsync()
       .then((resp) => {
-        if (resp?.notification.request.content.data) {
+        if (resp?.notification.request.content.data && resp.notification.request.identifier !== openedResponseId) {
           // Дать времени NavigationContainer прогрузиться
-          setTimeout(() => {
-            handleNotificationTap(
-              resp.notification.request.content.data,
-              user?.role,
-            )
-          }, 500)
+          setTimeout(() => handleNotificationTap(resp, user?.role), 500)
         }
       })
       .catch(() => {})
@@ -298,10 +297,7 @@ export default function RootNavigator() {
     // На лету (тап по баннеру, когда приложение открыто)
     responseListener.current =
       Notifications.addNotificationResponseReceivedListener((resp) => {
-        handleNotificationTap(
-          resp.notification.request.content.data,
-          user?.role,
-        )
+        handleNotificationTap(resp, user?.role)
       })
     return () => {
       if (responseListener.current) {
