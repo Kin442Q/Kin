@@ -16,6 +16,7 @@ import GradientView from '../components/GradientView'
 import { ScreenHeading } from '../components/ui'
 import { colors, shadow } from '../theme/colors'
 import { averageColor, gradeTone } from '../lib/gradeStyle'
+import { gradeScaleMax } from '../lib/gradeMarks'
 import { trendLabel, weeklyTrend } from '../lib/gradeTrend'
 import { plural } from '../lib/classes'
 import { studentApi, type StudentGrades } from '../api/student'
@@ -70,6 +71,7 @@ export default function StudentGradesScreen() {
 
   const items = data?.items ?? []
   const averages = data?.averages ?? []
+  const scaleMax = gradeScaleMax(termReport?.scaleMax, items.map((g) => g.value))
 
   // Последние оценки по предметам (от старых к новым, не больше шести)
   const marksBySubject = useMemo(() => {
@@ -161,7 +163,7 @@ export default function StudentGradesScreen() {
                     </Text>
                     <View style={styles.marks}>
                       {marks.map((v, i) => {
-                        const tone = gradeTone(v)
+                        const tone = gradeTone(v, scaleMax)
                         return (
                           <View key={i} style={[styles.mark, { backgroundColor: tone.bg }]}>
                             <Text style={[styles.markText, { color: tone.fg }]}>{v}</Text>
@@ -170,14 +172,14 @@ export default function StudentGradesScreen() {
                       })}
                     </View>
                   </View>
-                  <Text style={[styles.avg, { color: averageColor(a.average) }]}>{a.average.toFixed(1)}</Text>
+                  <Text style={[styles.avg, { color: averageColor(a.average, scaleMax) }]}>{a.average.toFixed(1)}</Text>
                 </View>
               )
             })}
 
             <Text style={styles.sectionTitle}>{uiText("Последние оценки")}</Text>
             {items.slice(0, 20).map((g) => {
-              const tone = gradeTone(g.value)
+              const tone = gradeTone(g.value, scaleMax)
               return (
                 <View key={g.id} style={styles.recentRow}>
                   <View style={[styles.recentBadge, { backgroundColor: tone.bg }]}>

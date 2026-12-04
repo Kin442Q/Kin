@@ -16,6 +16,7 @@ import Card from '../components/Card'
 import { CardTitle, ScreenHeading } from '../components/ui'
 import { colors, radius, shadow } from '../theme/colors'
 import { gradeTone } from '../lib/gradeStyle'
+import { gradeScaleMax } from '../lib/gradeMarks'
 import { hasFeature } from '../lib/features'
 import { useAuthStore } from '../store/authStore'
 import {
@@ -82,6 +83,8 @@ export default function ParentHomeScreen() {
   const [activeKidId, setActiveKidId] = useState<string | null>(null)
   const [today, setToday] = useState<KidTodayDto | null>(null)
   const [grades, setGrades] = useState<ParentGradeDto[]>([])
+  // Шкала школы (5 или 10) для цвета сегодняшних оценок
+  const [schoolMax, setSchoolMax] = useState<number | undefined>(undefined)
   const [homework, setHomework] = useState<ParentHomeworkDto[]>([])
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
@@ -102,11 +105,15 @@ export default function ParentHomeScreen() {
     if (!activeKidId) return
     const day = dayjs().format('YYYY-MM-DD')
     try {
-      const [t, g, hw] = await Promise.all([
+      const [t, g, hw, max] = await Promise.all([
         parentApi.today(activeKidId),
         hasFeature(user, 'grades') ? parentApi.grades(activeKidId, day, day).catch(() => []) : Promise.resolve([]),
         hasFeature(user, 'homework') ? parentApi.homework(activeKidId).catch(() => []) : Promise.resolve([]),
+        hasFeature(user, 'grades') && hasFeature(user, 'terms')
+          ? parentApi.termGrades(activeKidId).then((r) => r.scaleMax).catch(() => undefined)
+          : Promise.resolve(undefined),
       ])
+      setSchoolMax(max)
       setToday(t)
       setGrades(g)
       setHomework(hw)
@@ -242,7 +249,7 @@ export default function ParentHomeScreen() {
               const end = minutes(l.endTime)
               const now = nowMin >= start && nowMin < end
               const future = nowMin < start
-              const tone = gradeTone(grade?.value)
+              const tone = gradeTone(grade?.value, gradeScaleMax(schoolMax, grades.map((x) => x.value)))
               const accent = TILE_ACCENTS()[i % TILE_ACCENTS().length]
               return (
                 <View key={l.id} style={styles.lessonRow}>

@@ -11,6 +11,7 @@ import EmptyState from '../components/EmptyState'
 import { ScreenHeading } from '../components/ui'
 import { colors, radius } from '../theme/colors'
 import { averageColor, gradeTone } from '../lib/gradeStyle'
+import { gradeScaleMax } from '../lib/gradeMarks'
 import { trendLabel, weeklyTrend } from '../lib/gradeTrend'
 import { hasFeature } from '../lib/features'
 import { useAuthStore } from '../store/authStore'
@@ -109,6 +110,10 @@ export default function ParentGradesScreen() {
   const kid = kids.find((k) => k.id === activeKidId) ?? kids[0]
   const rows = stats.filter((s) => s.count > 0)
   const overall = rows.length ? rows.reduce((a, r) => a + r.average, 0) / rows.length : null
+  const scaleMax = gradeScaleMax(
+    termReport?.kidId === activeKidId ? termReport.report.scaleMax : undefined,
+    grades.map((g) => g.value),
+  )
   // Как изменился средний балл за неделю; null, если сравнивать не с чем или он не изменился
   const trend = useMemo(() => weeklyTrend(grades), [grades, uiLanguage()])
   const upcoming = [...homework]
@@ -217,7 +222,7 @@ export default function ParentGradesScreen() {
                       </Text>
                       <View style={styles.marks}>
                         {marks.map((v, i) => {
-                          const tone = gradeTone(v)
+                          const tone = gradeTone(v, scaleMax)
                           return (
                             <View key={i} style={[styles.mark, { backgroundColor: tone.bg }]}>
                               <Text style={[styles.markText, { color: tone.fg }]}>{v}</Text>
@@ -226,7 +231,7 @@ export default function ParentGradesScreen() {
                         })}
                       </View>
                     </View>
-                    <Text style={[styles.avg, { color: averageColor(r.average) }]}>{r.average.toFixed(1)}</Text>
+                    <Text style={[styles.avg, { color: averageColor(r.average, scaleMax) }]}>{r.average.toFixed(1)}</Text>
                   </Card>
                 )
               })

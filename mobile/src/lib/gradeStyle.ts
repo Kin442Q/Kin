@@ -24,9 +24,9 @@ export function gradeTone(value: number | null | undefined, scaleMax?: number): 
   return value >= 9 ? TEAL() : value >= 7 ? MINT() : CORAL()
 }
 
-/** Цвет среднего балла (число крупно в строке предмета). */
-export function averageColor(avg: number): string {
-  const five = avg <= 5
+/** Цвет среднего балла (число крупно в строке предмета). scaleMax — шкала школы, если известна. */
+export function averageColor(avg: number, scaleMax?: number): string {
+  const five = scaleMax ? scaleMax <= 5 : avg <= 5
   const hi = five ? 4.5 : 8.5
   const mid = five ? 4 : 7
   return avg >= hi ? colors.primary : avg >= mid ? colors.text : '#B8452A'

@@ -21,6 +21,7 @@ import { HomeSkeleton } from '../components/Skeleton'
 import { ScreenHeading } from '../components/ui'
 import { colors, shadow } from '../theme/colors'
 import { averageColor } from '../lib/gradeStyle'
+import { gradeScaleMax } from '../lib/gradeMarks'
 import { useAuthStore } from '../store/authStore'
 import { hasFeature } from '../lib/features'
 import { plural } from '../lib/classes'
@@ -64,6 +65,8 @@ export default function StudentHomeScreen() {
   const [homework, setHomework] = useState<StudentHomework[]>([])
   const [lessons, setLessons] = useState<StudentLesson[]>([])
   const [grades, setGrades] = useState<StudentGrades | null>(null)
+  // Шкала школы (5 или 10) для цвета среднего балла
+  const [schoolMax, setSchoolMax] = useState<number | undefined>(undefined)
   const [progress, setProgress] = useState<StudentProgress | null>(null)
   const [weeklyQuiz, setWeeklyQuiz] = useState<QuizSummary | null>(null)
   const [loading, setLoading] = useState(true)
@@ -77,7 +80,7 @@ export default function StudentHomeScreen() {
       // не должен ронять главную.
       const me = await studentApi.me()
       setProfile(me)
-      const [hw, sch, gr, pr, quizzes] = await Promise.all([
+      const [hw, sch, gr, pr, quizzes, max] = await Promise.all([
         showHomework
           ? studentApi.homework({ from: dayjs().format('YYYY-MM-DD') }).catch(() => [] as StudentHomework[])
           : Promise.resolve([] as StudentHomework[]),
@@ -88,7 +91,11 @@ export default function StudentHomeScreen() {
         // серия, XP и уровень: необязательны, их сбой главную не роняет
         studentApi.progress().catch(() => null),
         hasFeature(user, 'quiz') ? quizApi.list().catch(() => [] as QuizSummary[]) : Promise.resolve([] as QuizSummary[]),
+        hasFeature(user, 'grades') && hasFeature(user, 'terms')
+          ? studentApi.termGrades().then((r) => r.scaleMax).catch(() => undefined)
+          : Promise.resolve(undefined),
       ])
+      setSchoolMax(max)
       setHomework(hw)
       setLessons(sch)
       setGrades(gr)
@@ -157,7 +164,7 @@ export default function StudentHomeScreen() {
       valueColor: colors.text,
       icon: TrendingUp,
       bg: 'rgba(79,178,134,0.2)',
-      fg: avg != null ? averageColor(avg) : '#2E8B63',
+      fg: avg != null ? averageColor(avg, gradeScaleMax(schoolMax, all.map((g) => g.value))) : '#2E8B63',
       onPress: () => navigation.navigate('StudentGrades'),
     })
   if (hasFeature(user, 'quiz'))

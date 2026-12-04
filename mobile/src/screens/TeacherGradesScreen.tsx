@@ -11,7 +11,7 @@ import {
 } from 'react-native'
 import { Text, TextInput } from '../components/Text'
 import dayjs from 'dayjs'
-import { CalendarDays, ChevronLeft, Plus, BookMarked, ListChecks, Lock, Search, X } from 'lucide-react-native'
+import { CalendarDays, ChevronDown, ChevronLeft, ChevronUp, Plus, BookMarked, ListChecks, Lock, Search, X } from 'lucide-react-native'
 
 import Screen from '../components/Screen'
 import Card from '../components/Card'
@@ -36,6 +36,7 @@ import { termGradesApi, type TermGradeItem } from '../api/termGrades'
 import { studentsApi, type StudentDto } from '../api/students'
 import { attendanceApi, type AttendanceStatus } from '../api/attendance'
 import { absenceMark } from '../lib/absenceMarks'
+import { byMonth, dayMarks, type DayMark } from '../lib/gradeMarks'
 import { hasFeature } from '../lib/features'
 import { useAuthStore } from '../store/authStore'
 import {
@@ -72,6 +73,8 @@ export default function TeacherGradesScreen() {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   // Поиск по ФИО в списке класса
   const [query, setQuery] = useState('')
+  // Чьи отметки раскрыты целиком; в остальных карточках видны только сегодняшние
+  const [openedId, setOpenedId] = useState<string | null>(null)
 
   const [students, setStudents] = useState<StudentDto[]>([])
   const [subjects, setSubjects] = useState<SubjectDto[]>([])
@@ -190,6 +193,11 @@ export default function TeacherGradesScreen() {
       to: dayjs(month + '-01').endOf('month').format('YYYY-MM-DD'),
     }
   }, [terms, activeTermId, month, uiLanguage()])
+
+  // Другой класс, предмет или период — раскрытый список отметок закрываем
+  useEffect(() => {
+    setOpenedId(null)
+  }, [groupId, activeSubjectId, range.from, range.to])
 
   const reloadGrades = useCallback(async () => {
     if (!activeSubjectId || !groupId) {
@@ -664,8 +672,12 @@ export default function TeacherGradesScreen() {
         ItemSeparatorComponent={() => <View style={{ height: 8 }} />}
         renderItem={({ item }) => {
           const fullName = `${item.firstName} ${item.lastName}`.trim()
-          const stuGrades = gradesByStudent[item.id] ?? []
-          const stuAbsences = absencesByStudent[item.id] ?? []
+          const marks = dayMarks(gradesByStudent[item.id] ?? [], absencesByStudent[item.id] ?? [])
+          const opened = openedId === item.id
+          const pressMark = (mark: DayMark<GradeDto, AttendanceStatus>) => {
+            if (mark.grade) removeGrade(mark.grade)
+            else if (mark.status) confirmClearAbsence(item, mark.day, mark.status)
+          }
           const avg = avgByStudent[item.id] ?? 0
           const selected = selectedId === item.id
           const initials = `${item.firstName[0] ?? ''}${item.lastName[0] ?? ''}`.toUpperCase()
@@ -690,33 +702,7 @@ export default function TeacherGradesScreen() {
                   </View>
                   <View style={{ flex: 1, marginLeft: 12 }}>
                     <Text style={styles.name}>{fullName}</Text>
-                    <View style={styles.gradeStrip}>
-                      {stuGrades.map((g) => (
-                        <Pressable key={g.id} onPress={() => removeGrade(g)}>
-                          <View style={[styles.gradeBubble, { backgroundColor: gradeColor(g.value) }]}>
-                            <Text style={styles.gradeBubbleText}>{g.value}</Text>
-                          </View>
-                        </Pressable>
-                      ))}
-                      {stuAbsences.map((a) => {
-                        const mark = absenceMark(a.status)
-                        return (
-                          <Pressable
-                            key={a.day}
-                            onPress={() => confirmClearAbsence(item, a.day, a.status)}
-                            accessibilityRole="button"
-                            accessibilityLabel={`${mark.label}, ${dayjs(a.day).format('D MMMM')}`}
-                          >
-                            <View style={[styles.gradeBubble, { backgroundColor: mark.color }]}>
-                              <Text style={styles.gradeBubbleText}>
-                                {mark.letter} {dayjs(a.day).format('DD.MM')}
-                              </Text>
-                            </View>
-                          </Pressable>
-                        )
-                      })}
-                      {stuGrades.length === 0 && stuAbsences.length === 0 && <Text style={styles.noGrade}>{uiText("нет оценок")}</Text>}
-                    </View>
+                    {marks.length === 0 && <Text style={styles.noGrade}>{uiText("нет оценок")}</Text>}
                   </View>
 
                   {avg > 0 && (
@@ -757,6 +743,46 @@ export default function TeacherGradesScreen() {
                     <Plus size={18} color={colors.primaryDeep} />
                   </Pressable>
                 </View>
+
+                {marks.length > 0 && (
+                  <View style={styles.marksBar}>
+                    {/* В свёрнутой карточке только сегодняшнее: видно, что оценка сохранилась */}
+                    {!opened &&
+                      marks
+                        .filter((mark) => mark.day === today)
+                        .map((mark) => <MarkChip key={mark.key} mark={mark} onPress={() => pressMark(mark)} />)}
+                    <Pressable
+                      onPress={() => setOpenedId(opened ? null : item.id)}
+                      accessibilityRole="button"
+                      accessibilityState={{ expanded: opened }}
+                      hitSlop={8}
+                      style={styles.marksToggle}
+                    >
+                      <Text style={styles.marksToggleText}>{opened ? uiText("Свернуть") : uiText("Все оценки")}</Text>
+                      {opened ? <ChevronUp size={14} color={colors.text} /> : <ChevronDown size={14} color={colors.text} />}
+                    </Pressable>
+                  </View>
+                )}
+
+                {opened && marks.length > 0 && (
+                  <View style={styles.allMarks}>
+                    {byMonth(marks).map((part) => (
+                      <View key={part.month}>
+                        <Text style={styles.monthName}>{dayjs(part.month + '-01').format('MMMM')}</Text>
+                        <View style={styles.markGrid}>
+                          {part.marks.map((mark) => (
+                            <MarkChip
+                              key={mark.key}
+                              mark={mark}
+                              caption={dayjs(mark.day).format('DD.MM')}
+                              onPress={() => pressMark(mark)}
+                            />
+                          ))}
+                        </View>
+                      </View>
+                    ))}
+                  </View>
+                )}
               </Card>
             </Pressable>
           )
@@ -795,20 +821,38 @@ export default function TeacherGradesScreen() {
       {/* Клавиатура оценок: выбрали ученика — нажали оценку — она сохранилась, выбран следующий */}
       {ready && shownId && (
         <View style={styles.keypad}>
-          <Text style={styles.keypadFor} numberOfLines={1}>
-            {" " + uiText("Оценка для:")}{' '}
-            <Text style={styles.keypadName}>
-              {(() => {
-                const s = students.find((x) => x.id === selectedId)
-                return s ? `${s.firstName} ${s.lastName}` : ''
-              })()}
-            </Text>
-            {` · ${group?.name} · ${subject?.name}`}
-          </Text>
+          <View style={styles.keypadHead}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.keypadFor} numberOfLines={2}>
+                {uiText("Оценка для:")}{' '}
+                <Text style={styles.keypadName}>
+                  {(() => {
+                    const s = students.find((x) => x.id === selectedId)
+                    return s ? `${s.firstName} ${s.lastName}` : ''
+                  })()}
+                </Text>
+              </Text>
+              <Text style={styles.keypadFor} numberOfLines={1}>
+                {`${group?.name} · ${subject?.name}`}
+              </Text>
+            </View>
+            {/* Пока оценка сохраняется, не закрываем: после сохранения окно открылось бы снова у следующего */}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={uiText("Закрыть")}
+              disabled={saving}
+              onPress={() => setSelectedId(null)}
+              hitSlop={12}
+              style={styles.dayBtn}
+            >
+              <X size={18} color={colors.text} />
+            </Pressable>
+          </View>
           {todayBlock ? <Text style={styles.keypadBlock}>{todayBlock}</Text> : null}
           <View style={styles.keys}>
             {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((v) => {
-              const tone = gradeTone(v)
+              // Кнопки от 1 до 10, поэтому шкалу задаём сами: иначе 4 и 5 красились как отличные из пяти
+              const tone = gradeTone(v, 10)
               return (
                 <Pressable
                   key={v}
@@ -972,7 +1016,7 @@ export default function TeacherGradesScreen() {
               style={({ pressed }) => [
                 styles.gradeKey,
                 {
-                  backgroundColor: gradeColor(v),
+                  backgroundColor: gradeFill(v),
                   opacity: saving || dateOff || modalStatus ? 0.5 : pressed ? 0.8 : 1,
                 },
                 pressed && { transform: [{ scale: 0.95 }] },
@@ -1026,11 +1070,51 @@ export default function TeacherGradesScreen() {
   )
 }
 
+/** Одна отметка: оценка или буква пропуска, в раскрытом списке с датой. Нажатие — удалить оценку или снять пропуск. */
+function MarkChip({
+  mark,
+  caption,
+  onPress,
+}: {
+  mark: DayMark<GradeDto, AttendanceStatus>
+  caption?: string
+  onPress: () => void
+}) {
+  const absence = mark.status ? absenceMark(mark.status) : null
+  const text = absence ? absence.letter : String(mark.grade?.value ?? '')
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`${absence ? absence.label : text}, ${dayjs(mark.day).format('D MMMM')}`}
+      hitSlop={caption ? undefined : 8}
+      style={caption ? styles.markCell : undefined}
+    >
+      <View style={[styles.gradeBubble, { backgroundColor: absence ? absence.color : gradeFill(mark.grade?.value ?? 0) }]}>
+        <Text style={styles.gradeBubbleText}>{text}</Text>
+      </View>
+      {caption ? <Text style={styles.markDate}>{caption}</Text> : null}
+    </Pressable>
+  )
+}
+
+/** Цвет числа на фоне карточки (средний балл): в тёмной теме светлый, в светлой тёмный. */
 function gradeColor(v: number): string {
   if (v >= 9) return colors.primaryDeep
   if (v >= 7) return colors.primary
   if (v >= 4) return colors.yellowDeep
   return colors.roseDeep
+}
+
+/**
+ * Фон кружка и кнопки с белой цифрой. Цвета одни для обеих тем: «глубокие» цвета палитры
+ * в тёмной теме светлые, и белая цифра на них не читалась.
+ */
+function gradeFill(v: number): string {
+  if (v >= 9) return '#075B5D'
+  if (v >= 7) return '#0D7A7C'
+  if (v >= 4) return '#7A5200'
+  return '#B8431F'
 }
 
 const styles = themedStyles(() => ({
@@ -1103,7 +1187,24 @@ const styles = themedStyles(() => ({
   dayLabel: { fontSize: 14, fontWeight: '800', color: colors.text },
   row: { flexDirection: 'row', alignItems: 'center' },
   name: { fontSize: 14, fontWeight: '700', color: colors.text },
-  gradeStrip: { flexDirection: 'row', gap: 4, marginTop: 4, flexWrap: 'wrap' },
+  // отступ слева — под именем, а не под инициалами
+  marksBar: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginTop: 6, marginLeft: 50 },
+  marksToggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+    backgroundColor: colors.surfaceAlt,
+  },
+  // без запаса Android над и под буквами: иначе подпись и стрелка стоят на разной высоте
+  marksToggleText: { fontSize: 12, lineHeight: 16, includeFontPadding: false, fontWeight: '700', color: colors.text },
+  allMarks: { marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: colors.borderSoft, gap: 10 },
+  monthName: { fontSize: 12, fontWeight: '700', color: colors.muted, textTransform: 'capitalize', marginBottom: 6 },
+  markGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  markCell: { alignItems: 'center', minWidth: 38 },
+  markDate: { fontSize: 10, color: colors.muted, marginTop: 2 },
   gradeBubble: {
     minWidth: 26,
     height: 26,
@@ -1187,6 +1288,7 @@ const styles = themedStyles(() => ({
     gap: 8,
     ...shadow.md,
   },
+  keypadHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   keypadFor: { fontSize: 13, fontWeight: '600', color: colors.textMid },
   keypadName: { color: colors.text, fontWeight: '800' },
   keys: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
