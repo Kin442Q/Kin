@@ -130,10 +130,13 @@ export class StudentsService {
     if (!user.kindergartenId) {
       throw new ForbiddenException('Не привязан к садику')
     }
-    // TEACHER может добавлять только в свою группу.
+    // Учитель добавляет ученика в любой из своих классов; не указал — в основной.
+    // Чужой класс — отказ: молча переносить ученика в другой класс нельзя.
     if (user.role === 'TEACHER') {
-      if (!user.groupId) throw new ForbiddenException('Не назначена группа')
-      dto.groupId = user.groupId
+      const allowed = await this.teacherGroupIds(user)
+      if (allowed.length === 0) throw new ForbiddenException('Не назначена группа')
+      if (!dto.groupId) dto.groupId = allowed[0]
+      else if (!allowed.includes(dto.groupId)) throw new ForbiddenException('Это не ваш класс')
     }
 
     // Проверяем что группа принадлежит этому садику
@@ -193,6 +196,7 @@ export class StudentsService {
       select: { id: true, name: true },
     })
     const byName = new Map(groups.map((g) => [g.name.trim().toLowerCase(), g.id]))
+    const ownGroupIds = user.role === 'TEACHER' ? await this.teacherGroupIds(user) : []
 
     const created: unknown[] = []
     const errors: Array<{ row: number; name: string; message: string }> = []
@@ -211,12 +215,14 @@ export class StudentsService {
           throw new Error('Некорректная дата рождения (нужен формат ГГГГ-ММ-ДД)')
         }
 
-        // Группа: учитель — только своя; иначе по id или по имени.
+        // Группа: по id или по имени. Учителю без указанного класса — основной;
+        // чужой класс отклонит create().
         let groupId = it.groupId
-        if (user.role === 'TEACHER') {
-          groupId = user.groupId ?? undefined
-        } else if (!groupId && it.groupName) {
+        if (!groupId && it.groupName) {
           groupId = byName.get(it.groupName.trim().toLowerCase())
+        }
+        if (!groupId && user.role === 'TEACHER') {
+          groupId = ownGroupIds[0]
         }
         if (!groupId || !groups.some((g) => g.id === groupId)) {
           throw new Error('Группа/класс не найдена в этом учреждении')

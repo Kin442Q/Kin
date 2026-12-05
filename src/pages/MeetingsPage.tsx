@@ -30,6 +30,7 @@ import dayjs, { type Dayjs } from 'dayjs'
 import { Megaphone } from 'lucide-react'
 import { SP, SproutPageHeader } from '../components/sprout'
 import { useDataStore } from '../store/dataStore'
+import TeacherNoAccess, { useTeacherWithoutClasses } from '../components/TeacherNoAccess'
 import { useAuthStore } from '../store/authStore'
 import { meetingsService } from '../api'
 import type { Meeting } from '../types'
@@ -49,6 +50,7 @@ export default function MeetingsPage() {
   const screens = useBreakpoint()
   const isMobile = !screens.md
   const groups = useDataStore((s) => s.groups)
+  const noClasses = useTeacherWithoutClasses()
   const user = useAuthStore((s) => s.user)
 
   const isTeacher =
@@ -172,12 +174,14 @@ export default function MeetingsPage() {
                 }))}
               />
             )}
-            <Button
-              type="primary"
-              icon={<PlusOutlined />}
-              onClick={openCreate}
-            >
-              {" " + uiText("Новое собрание") + " "}</Button>
+            {!noClasses && (
+              <Button
+                type="primary"
+                icon={<PlusOutlined />}
+                onClick={openCreate}
+              >
+                {" " + uiText("Новое собрание") + " "}</Button>
+            )}
           </Space>
         }
       />
@@ -187,6 +191,9 @@ export default function MeetingsPage() {
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.3 }}
       >
+        {noClasses ? (
+          <TeacherNoAccess missing="classes" />
+        ) : (
         <Card className="glass" bordered={false}>
           {isMobile ? (
             sorted.length === 0 ? (
@@ -397,6 +404,7 @@ export default function MeetingsPage() {
           />
           )}
         </Card>
+        )}
       </motion.div>
 
       <Modal

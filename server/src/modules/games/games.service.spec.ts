@@ -3,6 +3,7 @@ import { BadRequestException, ForbiddenException, NotFoundException } from '@nes
 import { GamesService, shortName } from './games.service'
 import { GAMES, GAME_KEYS, isGameKey } from './game-registry'
 import type { PrismaService } from '../../infrastructure/prisma/prisma.service'
+import { ClassAccessService } from '../class-access/class-access.service'
 import { createPrismaMock, PrismaMock } from '../../test-utils/prisma-mock'
 import type { AuthUser } from '../../common/types/jwt-payload'
 
@@ -40,7 +41,10 @@ describe('GamesService', () => {
 
   beforeEach(() => {
     prisma = createPrismaMock()
-    service = new GamesService(prisma as unknown as PrismaService)
+    service = new GamesService(
+      prisma as unknown as PrismaService,
+      new ClassAccessService(prisma as unknown as PrismaService),
+    )
   })
 
   describe('list', () => {
@@ -132,7 +136,22 @@ describe('GamesService', () => {
       prisma.group.findUnique.mockResolvedValue({ id: 'gX', kindergartenId: 'OTHER' })
       await expect(service.leaderboard(teacher, 'memory', 'gX')).rejects.toThrow(NotFoundException)
       prisma.group.findUnique.mockResolvedValue({ id: 'g1', kindergartenId: 'k1' })
+      prisma.user.findUnique.mockResolvedValue({ groupId: 'g1', teachingGroups: [] })
       await expect(service.leaderboard(teacher, 'memory', 'g1')).resolves.toHaveLength(2)
+    })
+
+    it('учитель видит рейтинг только своих классов, админ — любого класса школы', async () => {
+      prisma.user.findUnique.mockResolvedValue({ groupId: 'g1', teachingGroups: [{ id: 'g2' }] })
+      prisma.group.findUnique.mockImplementation(async ({ where }: { where: { id: string } }) => ({
+        id: where.id,
+        kindergartenId: 'k1',
+      }))
+
+      await expect(service.leaderboard(teacher, 'memory', 'g2')).resolves.toHaveLength(2)
+      await expect(service.leaderboard(teacher, 'memory', 'g3')).rejects.toThrow(ForbiddenException)
+      expect(prisma.gameScore.groupBy).toHaveBeenCalledTimes(1)
+
+      await expect(service.leaderboard({ ...base, sub: 'adm', role: 'ADMIN' }, 'memory', 'g3')).resolves.toHaveLength(2)
     })
 
     it('неизвестная игра — 404; родитель — 403', async () => {

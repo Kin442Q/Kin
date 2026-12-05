@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { http } from '../api/http'
 import { useAuthStore } from '../store/authStore'
+import { watchAccountChanges } from '../lib/sessionGuard'
 
 /**
  * Освежает данные сессии из /auth/me при старте приложения: включённые
@@ -14,6 +15,9 @@ export function useSessionSync() {
   const userId = useAuthStore((s) => s.user?.id)
   const token = useAuthStore((s) => s.token)
   const updateUser = useAuthStore((s) => s.updateUser)
+
+  // вошли под другим аккаунтом в соседней вкладке — перезагружаем эту
+  useEffect(() => watchAccountChanges(), [])
 
   useEffect(() => {
     if (!userId || !token) return

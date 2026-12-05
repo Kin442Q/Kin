@@ -122,6 +122,36 @@ describe('ScheduleService.createBulk — сразу много уроков', ()
     await expect(service.createBulk(teacher, { groupId: 'g2', days: [1], lessons: [lesson()] })).rejects.toThrow(ForbiddenException)
   })
 
+  it('учитель ставит в расписание только открытые ему предметы', async () => {
+    const { prisma, service } = setup()
+    // учителю открыта только математика; остальные запросы предметов — «есть в школе»
+    prisma.subject.findMany.mockImplementation(async ({ where }: { where: { id: { in: string[] }; teachers?: unknown } }) =>
+      where.id.in.filter((id) => !where.teachers || id === 'math').map((id) => ({ id, name: id })),
+    )
+    const art = lesson({ startTime: '08:55', endTime: '09:40', subjectId: 'art' })
+
+    await expect(service.createBulk(teacher, { groupId: 'g1', days: [1], lessons: [lesson(), art] })).rejects.toThrow(
+      ForbiddenException,
+    )
+    await expect(service.create(teacher, { groupId: 'g1', dayOfWeek: 1, ...art, activity: 'Рисование' })).rejects.toThrow(
+      ForbiddenException,
+    )
+    expect(prisma.scheduleItem.createMany).not.toHaveBeenCalled()
+    expect(prisma.scheduleItem.create).not.toHaveBeenCalled()
+
+    await expect(service.createBulk(admin, { groupId: 'g1', days: [1], lessons: [art] })).resolves.toMatchObject({ created: 1 })
+  })
+
+  it('в чужом уроке учитель может поправить кабинет, но не подставить чужой предмет', async () => {
+    const { prisma, service } = setup()
+    prisma.scheduleItem.findUnique.mockResolvedValue({ id: 'l1', groupId: 'g1', subjectId: 'art', group: { kindergartenId: 'k1' } })
+    prisma.scheduleItem.update.mockResolvedValue({ id: 'l1' })
+    prisma.subject.findMany.mockResolvedValue([])
+
+    await expect(service.update(teacher, 'l1', { subjectId: 'art', room: '12' })).resolves.toBeDefined()
+    await expect(service.update(teacher, 'l1', { subjectId: 'physics' })).rejects.toThrow(ForbiddenException)
+  })
+
   it('несуществующий класс — 404', async () => {
     const { prisma, service } = setup()
     prisma.group.findUnique.mockResolvedValue(null)

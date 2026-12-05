@@ -3,6 +3,7 @@ import type { Prisma } from '@prisma/client'
 
 import { PrismaService } from '../../infrastructure/prisma/prisma.service'
 import { assertCanManage, assertSameSchool, requireSchool } from '../../common/content-access'
+import { ClassAccessService } from '../class-access/class-access.service'
 import type { AuthUser } from '../../common/types/jwt-payload'
 import { FilesService } from '../files/files.service'
 import type { CreateLibraryItemDto, LibraryType, UpdateLibraryItemDto } from './library.dto'
@@ -20,6 +21,7 @@ export class LibraryService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly files: FilesService,
+    private readonly access: ClassAccessService,
   ) {}
 
   private async assertSubject(kindergartenId: string, subjectId?: string | null) {
@@ -63,6 +65,7 @@ export class LibraryService {
   async create(user: AuthUser, dto: CreateLibraryItemDto) {
     const kindergartenId = requireSchool(user)
     await this.assertSubject(kindergartenId, dto.subjectId)
+    if (dto.subjectId) await this.access.assertTeacherSubject(user, dto.subjectId)
 
     const url = dto.url?.trim() || null
     if (!url && !dto.fileId) throw new BadRequestException('Укажите ссылку или загрузите файл')
@@ -100,6 +103,10 @@ export class LibraryService {
     const item = await this.load(id)
     assertCanManage(user, item)
     await this.assertSubject(item.kindergartenId, dto.subjectId)
+    // прежний предмет материала остаётся и после того, как доступ к нему закрыли
+    if (dto.subjectId && dto.subjectId !== item.subjectId) {
+      await this.access.assertTeacherSubject(user, dto.subjectId)
+    }
 
     const data: Prisma.LibraryItemUncheckedUpdateInput = {}
     if (dto.title !== undefined) data.title = dto.title.trim()

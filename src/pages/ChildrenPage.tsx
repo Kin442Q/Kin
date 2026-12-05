@@ -64,6 +64,7 @@ import { calcAge, formatDate, formatMoney } from '../lib/format'
 import { exportRows } from '../lib/exportXlsx'
 import { plural } from '../lib/classes'
 import { refreshTenantData } from '../hooks/useTenantSync'
+import TeacherNoAccess, { useTeacherWithoutClasses } from '../components/TeacherNoAccess'
 import { useRowPick } from '../hooks/useRowPick'
 import { http } from '../api'
 import type { Child, Gender } from '../types'
@@ -104,6 +105,9 @@ export default function ChildrenPage() {
   const isAdmin = user?.role === 'admin' || user?.role === 'SUPER_ADMIN'
   // Роль с бэкенда приходит в верхнем регистре (TEACHER); поддерживаем оба.
   const isTeacher = user?.role === 'TEACHER' || user?.role === 'teacher'
+  const noClasses = useTeacherWithoutClasses()
+  // Учитель работает только с учениками открытых ему классов
+  const isOwnClass = (groupId?: string) => !isTeacher || groups.some((g) => g.id === groupId)
   const L = useLabels()
   const isSchool = L.isSchool
   const homeroomIds = user?.homeroomGroups?.map((g) => g.id) ?? []
@@ -142,8 +146,8 @@ export default function ChildrenPage() {
   }, [children, uiLanguage()])
 
   const scopedChildren = useMemo(
-    () => (user?.role === 'teacher' ? children.filter((c) => c.groupId === user.groupId) : children),
-    [children, user, uiLanguage()],
+    () => (isTeacher ? children.filter((c) => groups.some((g) => g.id === c.groupId)) : children),
+    [children, groups, isTeacher, uiLanguage()],
   )
 
   // Таблица показывает только то, что попало под фильтр: имя и/или класс.
@@ -209,7 +213,10 @@ export default function ChildrenPage() {
     form.resetFields()
     form.setFieldsValue({
       gender: 'male',
-      groupId: user?.role === 'teacher' ? user.groupId : groups[0]?.id,
+      // учителю — класс из фильтра или его основной, но только из открытых ему
+      groupId: isTeacher
+        ? [pickedGroupId, user?.groupId].find((id) => !!id && isOwnClass(id)) ?? groups[0]?.id
+        : groups[0]?.id,
       motherPhone: '+992 ',
       fatherPhone: '+992 ',
     })
@@ -259,14 +266,6 @@ export default function ChildrenPage() {
           ? URL.createObjectURL(photoList[0].originFileObj as Blob)
           : undefined)
 
-      // Учитель не может ставить ребёнку чужую группу — принудительно своя.
-      const enforcedGroupId =
-        user?.role === 'teacher' ? user.groupId : values.groupId
-      if (user?.role === 'teacher' && !user.groupId) {
-        message.error(uiText("Вам не назначена группа. Обратитесь к администратору."))
-        return
-      }
-
       // Backend ожидает gender в uppercase (MALE/FEMALE)
       const genderApi = values.gender === 'female' ? 'FEMALE' : 'MALE'
 
@@ -276,7 +275,7 @@ export default function ChildrenPage() {
         middleName: values.middleName || undefined,
         birthDate: dayjs(values.birthDate).format('YYYY-MM-DD'),
         gender: genderApi,
-        groupId: enforcedGroupId,
+        groupId: values.groupId,
         photoUrl: photoUrl,
         medicalNotes: values.medicalNotes || undefined,
         notes: values.notes || undefined,
@@ -410,8 +409,7 @@ export default function ChildrenPage() {
       fixed: 'right' as const,
       render: (_: unknown, c: Child) => {
         // Учитель может действовать только с детьми своей группы.
-        const canModify =
-          user?.role !== 'teacher' || c.groupId === user.groupId
+        const canModify = isOwnClass(c.groupId)
         return (
           <Space>
             {isAdmin && (
@@ -471,9 +469,7 @@ export default function ChildrenPage() {
         icon={<Baby size={22} strokeWidth={2} />}
         iconAccent="blue"
         description={
-          user?.role === 'teacher'
-            ? uiText("Ученики вашего класса.")
-            : uiText("Список всех учеников школы")
+          isTeacher ? uiText("Ученики ваших классов.") : uiText("Список всех учеников школы")
         }
         chip={
           <Tag
@@ -490,6 +486,7 @@ export default function ChildrenPage() {
           </Tag>
         }
         actions={
+          noClasses ? undefined : (
           <Space>
             {canClassLinks && (
               <Tooltip title={linksGroup ? '' : uiText("Выберите класс в фильтре")}>
@@ -512,13 +509,18 @@ export default function ChildrenPage() {
               type="primary"
               icon={<PlusOutlined />}
               onClick={openCreate}
-              disabled={user?.role === 'teacher' && !user.groupId}
+              disabled={isTeacher && groups.length === 0}
             >
               {uiText("Добавить ученика")}
             </Button>
           </Space>
+          )
         }
       />
+
+      {noClasses ? (
+        <TeacherNoAccess missing="classes" />
+      ) : (
 
       <motion.div
         initial={{ opacity: 0, y: 16 }}
@@ -585,7 +587,9 @@ export default function ChildrenPage() {
               title={uiText("Выберите класс или начните поиск")}
               description={
                 scopedChildren.length > 0
-                  ? uiText("Список появится, когда вы выберете параллель и класс или введёте имя. Всего в школе: {0} {1}.", scopedChildren.length, plural(scopedChildren.length, [uiText("ученик"), uiText("ученика"), uiText("учеников")]))
+                  ? isTeacher
+                    ? uiText("Список появится, когда вы выберете параллель и класс или введёте имя. Учеников в ваших классах: {0}.", scopedChildren.length)
+                    : uiText("Список появится, когда вы выберете параллель и класс или введёте имя. Всего в школе: {0} {1}.", scopedChildren.length, plural(scopedChildren.length, [uiText("ученик"), uiText("ученика"), uiText("учеников")]))
                   : uiText("Учеников пока нет — добавьте первого кнопкой «Добавить ученика».")
               }
               minHeight={200}
@@ -602,8 +606,7 @@ export default function ChildrenPage() {
               )}
               {visibleChildren.map((c) => {
                 const g = groups.find((x) => x.id === c.groupId)
-                const canModify =
-                  user?.role !== 'teacher' || c.groupId === user.groupId
+                const canModify = isOwnClass(c.groupId)
                 const fee = c.monthlyFee ?? g?.monthlyFee ?? 0
                 return (
                   <Card
@@ -833,6 +836,7 @@ export default function ChildrenPage() {
           )}
         </Card>
       </motion.div>
+      )}
 
       <Drawer
         title={
@@ -887,14 +891,18 @@ export default function ChildrenPage() {
             label={uiText("Группа")}
             rules={[{ required: true }]}
             extra={
-              user?.role === 'teacher' ? (
+              isTeacher ? (
                 <Text type="secondary" style={{ fontSize: 12 }}>
-                  {" " + uiText("Учитель может добавлять детей только в свою группу") + " "}</Text>
+                  {editing
+                    ? uiText("Перевести ученика в другой класс может администратор")
+                    : uiText("В списке только ваши классы")}
+                </Text>
               ) : undefined
             }
           >
             <Select
-              disabled={user?.role === 'teacher'}
+              // перевод между классами — только у администратора
+              disabled={isTeacher && !!editing}
               options={groups.map((g) => ({ value: g.id, label: g.name }))}
             />
           </Form.Item>
@@ -1003,6 +1011,7 @@ export default function ChildrenPage() {
         onClose={() => setImportOpen(false)}
         groups={groups}
         isSchool={isSchool}
+        ownClassesOnly={isTeacher}
         onDone={refreshTenantData}
       />
     </div>

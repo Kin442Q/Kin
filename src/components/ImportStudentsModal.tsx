@@ -51,6 +51,8 @@ interface Props {
   onClose: () => void
   groups: Group[]
   isSchool: boolean
+  /** Учитель: классы из файла не создаются, ученики — только в открытые ему. */
+  ownClassesOnly?: boolean
   onDone: () => void
 }
 
@@ -116,6 +118,7 @@ export default function ImportStudentsModal({
   onClose,
   groups,
   isSchool,
+  ownClassesOnly = false,
   onDone,
 }: Props) {
   const { message } = AntdApp.useApp()
@@ -240,6 +243,10 @@ export default function ImportStudentsModal({
     }
     setCreating(true)
     try {
+      // учитель классы не создаёт: строки с чужим классом в другой класс молча не переносим
+      if (ownClassesOnly && missingClasses.length > 0) {
+        throw new Error(uiText("Эти классы вам не открыты: {0}", missingClasses.join(', ')))
+      }
       // Сначала создаём недостающие классы, чтобы ученики попали в свои классы
       const needed = new Map<string, string>()
       for (const d of drafts) {
@@ -399,11 +406,19 @@ export default function ImportStudentsModal({
 
       {drafts.length > 0 && missingClasses.length > 0 && (
         <Alert
-          type="info"
+          type={ownClassesOnly ? 'warning' : 'info'}
           showIcon
           style={{ marginBottom: 12 }}
-          message={uiText("Новые классы: {0}", missingClasses.join(', '))}
-          description={uiText("Этих классов ещё нет в школе. При создании учеников они появятся автоматически, и каждый ученик попадёт в свой класс.")}
+          message={
+            ownClassesOnly
+              ? uiText("Эти классы вам не открыты: {0}", missingClasses.join(', '))
+              : uiText("Новые классы: {0}", missingClasses.join(', '))
+          }
+          description={
+            ownClassesOnly
+              ? uiText("Уберите такие строки из таблицы или поправьте название класса в файле.")
+              : uiText("Этих классов ещё нет в школе. При создании учеников они появятся автоматически, и каждый ученик попадёт в свой класс.")
+          }
         />
       )}
 

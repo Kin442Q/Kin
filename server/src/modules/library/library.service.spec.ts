@@ -4,6 +4,7 @@ import { validate } from 'class-validator'
 
 import { LibraryService } from './library.service'
 import type { FilesService } from '../files/files.service'
+import { ClassAccessService } from '../class-access/class-access.service'
 import { CreateLibraryItemDto } from './library.dto'
 import type { PrismaService } from '../../infrastructure/prisma/prisma.service'
 import { createPrismaMock, PrismaMock } from '../../test-utils/prisma-mock'
@@ -28,7 +29,11 @@ describe('LibraryService', () => {
       removeFile: jest.fn().mockResolvedValue(undefined),
       createLink: jest.fn().mockResolvedValue({ id: 'f1', path: '/api/v1/files/dl/tok' }),
     }
-    service = new LibraryService(prisma as unknown as PrismaService, files as unknown as FilesService)
+    service = new LibraryService(
+      prisma as unknown as PrismaService,
+      files as unknown as FilesService,
+      new ClassAccessService(prisma as unknown as PrismaService),
+    )
   })
 
   describe('list', () => {
@@ -81,6 +86,23 @@ describe('LibraryService', () => {
         ForbiddenException,
       )
       expect(prisma.libraryItem.create).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('предмет учителя', () => {
+    // предмет в школе есть, но этому учителю его не открывали
+    beforeEach(() => {
+      prisma.subject.findFirst.mockImplementation(async ({ where }: { where: { teachers?: unknown } }) =>
+        where.teachers ? null : { id: 's2' },
+      )
+      prisma.libraryItem.create.mockResolvedValue({ id: 'i1' })
+    })
+
+    it('учитель не может добавить материал по чужому предмету, администратор — может', async () => {
+      const dto = { title: 'Дроби', type: 'ARTICLE' as const, url: 'https://example.org/a', subjectId: 's2' }
+      await expect(service.create(teacher, dto)).rejects.toThrow(ForbiddenException)
+      expect(prisma.libraryItem.create).not.toHaveBeenCalled()
+      await expect(service.create(admin, dto)).resolves.toBeDefined()
     })
   })
 

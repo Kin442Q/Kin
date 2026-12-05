@@ -34,6 +34,7 @@ import ClassFilter, {
 } from '../components/ClassFilter'
 import StatCard from '../components/ui/StatCard'
 import { useDataStore } from '../store/dataStore'
+import TeacherNoAccess, { useTeacherWithoutClasses } from '../components/TeacherNoAccess'
 import { useAuthStore } from '../store/authStore'
 import { useLabels } from '../hooks/useLabels'
 import { cap } from '../lib/labels'
@@ -102,6 +103,7 @@ export default function AttendancePage() {
   const { message } = AntdApp.useApp()
   const groups = useDataStore((s) => s.groups)
   const childrenAll = useDataStore((s) => s.children)
+  const noClasses = useTeacherWithoutClasses()
   const user = useAuthStore((s) => s.user)
   const L = useLabels()
   const isSchool = L.isSchool
@@ -309,6 +311,9 @@ export default function AttendancePage() {
         transition={{ duration: 0.3 }}
         className="mt-4"
       >
+        {noClasses ? (
+          <TeacherNoAccess missing="classes" />
+        ) : (
         <Card className="glass" bordered={false}>
           <div className="mb-3">
             <ClassFilter
@@ -411,6 +416,7 @@ export default function AttendancePage() {
           />
           )}
         </Card>
+        )}
       </motion.div>
     </div>
   )

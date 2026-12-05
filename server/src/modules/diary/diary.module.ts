@@ -29,6 +29,8 @@ import { RolesGuard } from '../../common/guards/roles.guard'
 import { CurrentUser } from '../../common/decorators/current-user.decorator'
 import type { AuthUser } from '../../common/types/jwt-payload'
 import { Feature } from '../../common/decorators/feature.decorator'
+import { ClassAccessModule } from '../class-access/class-access.module'
+import { ClassAccessService } from '../class-access/class-access.service'
 
 class UpsertDiaryDto {
   @IsString() groupId!: string
@@ -50,18 +52,19 @@ class UpsertKidNoteDto {
 }
 
 @Injectable()
-class DiaryService {
+export class DiaryService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly push: PushService,
+    private readonly access: ClassAccessService,
   ) {}
 
   // ─── Доступы ────────────────────────────────────────────────────────
 
   private async assertGroupAccess(user: AuthUser, groupId: string) {
     if (user.role === 'TEACHER') {
-      if (user.groupId !== groupId) {
-        throw new ForbiddenException('Доступ только к своей группе')
+      if (!(await this.access.teacherGroupIds(user)).includes(groupId)) {
+        throw new ForbiddenException('Доступ только к своим классам')
       }
       return
     }
@@ -83,8 +86,11 @@ class DiaryService {
       select: { id: true, groupId: true, kindergartenId: true },
     })
     if (!s) throw new NotFoundException('Ученик не найден')
-    if (user.role === 'TEACHER' && s.groupId !== user.groupId) {
-      throw new ForbiddenException('Ученик не из вашей группы')
+    if (
+      user.role === 'TEACHER' &&
+      !(await this.access.teacherGroupIds(user)).includes(s.groupId ?? '')
+    ) {
+      throw new ForbiddenException('Ученик не из ваших классов')
     }
     if (
       (user.role === 'ADMIN' || user.role === 'SUPER_ADMIN') &&
@@ -294,6 +300,7 @@ class DiaryController {
 }
 
 @Module({
+  imports: [ClassAccessModule],
   controllers: [DiaryController],
   providers: [DiaryService],
 })

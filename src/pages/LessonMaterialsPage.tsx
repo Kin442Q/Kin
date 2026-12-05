@@ -7,6 +7,7 @@ import { SP, SproutCard, SproutPageHeader } from '../components/sprout'
 import FileUploadField from '../components/FileUploadField'
 import { useAuthStore } from '../store/authStore'
 import { useDataStore } from '../store/dataStore'
+import TeacherNoAccess, { useTeacherWithoutClasses } from '../components/TeacherNoAccess'
 import { http } from '../api'
 import { filesApi, formatSize, openFileLink, type StorageUsage } from '../api/filesApi'
 import {
@@ -33,6 +34,7 @@ export default function LessonMaterialsPage() {
   const user = useAuthStore((s) => s.user)
   const isAdmin = user?.role === 'admin' || user?.role === 'ADMIN' || user?.role === 'SUPER_ADMIN'
   const groups = useDataStore((s) => s.groups)
+  const noClasses = useTeacherWithoutClasses()
 
   const [items, setItems] = useState<LessonMaterial[]>([])
   const [subjects, setSubjects] = useState<SubjectDto[]>([])
@@ -137,12 +139,17 @@ export default function LessonMaterialsPage() {
         iconAccent="yellow"
         description={`Файл, ссылка или текст для вашего класса. Хранится ${LESSON_MATERIAL_TTL_DAYS} дней и удаляется сам`}
         actions={
-          <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
-            Новый материал
-          </Button>
+          noClasses ? undefined : (
+            <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
+              Новый материал
+            </Button>
+          )
         }
       />
 
+      {noClasses ? (
+        <TeacherNoAccess missing="classes" />
+      ) : (
       <SproutCard>
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center', marginBottom: 14 }}>
           <Select
@@ -234,6 +241,7 @@ export default function LessonMaterialsPage() {
           ]}
         />
       </SproutCard>
+      )}
 
       <Modal
         open={open}

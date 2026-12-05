@@ -133,21 +133,29 @@ describe('StudentsService', () => {
       ).rejects.toThrow(NotFoundException)
     })
 
-    it('TEACHER принудительно использует свою groupId', async () => {
-      prisma.group.findUnique.mockResolvedValue({
-        id: 'g1',
-        kindergartenId: 'k1',
-      })
+    it('TEACHER добавляет ученика в тот из своих классов, который выбрал', async () => {
+      prisma.user.findUnique.mockResolvedValue({ groupId: 'g1', teachingGroups: [{ id: 'g2' }] })
+      prisma.group.findUnique.mockResolvedValue({ id: 'g2', kindergartenId: 'k1' })
       prisma.student.create.mockResolvedValue({})
 
-      await service.create(
-        { ...baseStudentDto, groupId: 'g999' } as any,
-        teacherK1,
-      )
+      await service.create({ ...baseStudentDto, groupId: 'g2' } as any, teacherK1)
 
       expect(prisma.student.create).toHaveBeenCalledWith({
-        data: expect.objectContaining({ groupId: 'g1' }),
+        data: expect.objectContaining({ groupId: 'g2' }),
       })
+    })
+
+    it('TEACHER: чужой класс — 403, ученик никуда не записывается', async () => {
+      await expect(
+        service.create({ ...baseStudentDto, groupId: 'g999' } as any, teacherK1),
+      ).rejects.toThrow(ForbiddenException)
+      expect(prisma.student.create).not.toHaveBeenCalled()
+    })
+
+    it('TEACHER без открытых классов добавить не может', async () => {
+      prisma.user.findUnique.mockResolvedValue({ groupId: null, teachingGroups: [] })
+      await expect(service.create(baseStudentDto as any, teacherK1)).rejects.toThrow(ForbiddenException)
+      expect(prisma.student.create).not.toHaveBeenCalled()
     })
 
     it('создаёт студента с привязкой к садику', async () => {

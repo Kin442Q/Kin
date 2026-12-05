@@ -22,7 +22,7 @@ import { PushService } from '../push/push.module'
 import { TelegramModule } from '../telegram/telegram.module'
 import { TelegramLinkService } from '../telegram/telegram-link.service'
 import { ChatGateway } from './chat.gateway'
-import { chatDenyReason, type ChatDenyReason } from './chat-access'
+import { chatClassIds, chatDenyReason, CHAT_CLASS_SELECT, type ChatDenyReason } from './chat-access'
 import { Roles } from '../../common/decorators/roles.decorator'
 import { RolesGuard } from '../../common/guards/roles.guard'
 import { CurrentUser } from '../../common/decorators/current-user.decorator'
@@ -101,12 +101,23 @@ export class ChatService {
     }
   }
 
+  private async teacherClassIds(teacherId: string): Promise<string[]> {
+    const me = await this.prisma.user.findUnique({ where: { id: teacherId }, select: CHAT_CLASS_SELECT })
+    return chatClassIds(me)
+  }
+
   /** Условие выборки переписок для сотрудника. null — этой роли список не положен. */
-  private staffWhere(user: AuthUser): Record<string, unknown> | null {
+  private async staffWhere(user: AuthUser): Promise<Record<string, unknown> | null> {
     const school = user.kindergartenId ? { kindergartenId: user.kindergartenId } : {}
     if (user.role === 'TEACHER') {
       // Личные переписки: только те, где собеседник — сам учитель. Не «класс», а «пара».
-      return { scope: 'GENERAL', teacherId: user.sub, ...school }
+      // И только по открытым ему классам: закрыли доступ к классу — переписка по нему скрыта.
+      return {
+        scope: 'GENERAL',
+        teacherId: user.sub,
+        groupId: { in: await this.teacherClassIds(user.sub) },
+        ...school,
+      }
     }
     if (user.role === 'ADMIN' || user.role === 'SUPER_ADMIN') {
       // Администрация видит ТОЛЬКО финансовый канал.
@@ -344,7 +355,7 @@ export class ChatService {
    */
   async listConversations(user: AuthUser) {
     if (user.role === 'PARENT') throw new ForbiddenException()
-    const where = this.staffWhere(user)
+    const where = await this.staffWhere(user)
     if (!where) return []
     if (user.role === 'TEACHER') where.messages = { some: {} }
 
@@ -666,7 +677,7 @@ export class ChatService {
     }
 
     // Те же переписки, что и в списке: свои у учителя, финансовый канал у администрации.
-    const where = this.staffWhere(user)
+    const where = await this.staffWhere(user)
     if (!where) return { count: 0 }
 
     const convs = await this.prisma.conversation.findMany({
@@ -699,6 +710,9 @@ export class ChatService {
       conv,
     )
     if (denied) throw new ForbiddenException(DENY_TEXT[denied])
+    if (user.role === 'TEACHER' && !(await this.teacherClassIds(user.sub)).includes(conv.groupId)) {
+      throw new ForbiddenException('Это не ваш класс')
+    }
     return conv
   }
 }

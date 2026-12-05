@@ -21,7 +21,7 @@ const owner: AuthUser = { ...base, sub: 'o', role: 'SUPER_ADMIN', kindergartenId
 
 describe('LessonMaterialsService', () => {
   let prisma: PrismaMock
-  let classAccess: { teacherGroupIds: jest.Mock; assertStaffAccess: jest.Mock }
+  let classAccess: { teacherGroupIds: jest.Mock; assertStaffAccess: jest.Mock; assertTeacherSubject: jest.Mock }
   let files: { claim: jest.Mock; removeFile: jest.Mock; createLink: jest.Mock }
   let service: LessonMaterialsService
 
@@ -30,6 +30,7 @@ describe('LessonMaterialsService', () => {
     classAccess = {
       teacherGroupIds: jest.fn().mockResolvedValue(['g1']),
       assertStaffAccess: jest.fn().mockResolvedValue(undefined),
+      assertTeacherSubject: jest.fn().mockResolvedValue(undefined),
     }
     files = {
       claim: jest.fn().mockResolvedValue({ id: 'f1' }),
@@ -128,6 +129,15 @@ describe('LessonMaterialsService', () => {
       expect(classAccess.assertStaffAccess).toHaveBeenCalledWith(teacher, { id: 'g1', kindergartenId: 'k1' })
       expect(res.daysLeft).toBe(30)
       expect(LESSON_MATERIAL_TTL_DAYS).toBe(30)
+    })
+
+    it('чужой предмет учителю — 403, файл не занимается и материал не создаётся', async () => {
+      classAccess.assertTeacherSubject.mockRejectedValue(new ForbiddenException('Этот предмет вам не выдан'))
+      await expect(
+        service.create(teacher, { groupId: 'g1', title: 'Тема', subjectId: 's1', fileId: 'f1' }),
+      ).rejects.toThrow(ForbiddenException)
+      expect(files.claim).not.toHaveBeenCalled()
+      expect(prisma.lessonMaterial.create).not.toHaveBeenCalled()
     })
 
     it('достаточно одного текста или одной ссылки, пустой материал — 400', async () => {

@@ -9,11 +9,17 @@ describe('ChatGateway.onJoin — кто может слушать перепис
     personal: { id: 'personal', parentId: 'p1', teacherId: 'tA', scope: 'GENERAL', kindergartenId: 'k1', groupId: 'g1' },
     finance: { id: 'finance', parentId: 'p1', teacherId: null, scope: 'ADMIN', kindergartenId: 'k1', groupId: 'g1' },
   }
+  // у кого открыт класс g1; tOld вёл его раньше, а сейчас доступ закрыт
+  const classesOf: Record<string, string> = { tA: 'g1', tB: 'g1' }
   const prisma = {
     conversation: {
       findUnique: jest.fn(async ({ where }: any) => convs[where.id] ?? null),
     },
+    user: {
+      findUnique: jest.fn(async ({ where }: any) => ({ groupId: classesOf[where.id] ?? null })),
+    },
   }
+  convs.closed = { id: 'closed', parentId: 'p1', teacherId: 'tOld', scope: 'GENERAL', kindergartenId: 'k1', groupId: 'g1' }
   const gateway = new ChatGateway({} as any, {} as any, prisma as any)
 
   const client = (userId: string, role: string, kindergartenId: string | null, groupId: string | null = null) =>
@@ -31,6 +37,10 @@ describe('ChatGateway.onJoin — кто может слушать перепис
 
   it('другой учитель того же класса не входит — группа в токене больше ничего не решает', async () => {
     expect(await joined(client('tB', 'TEACHER', 'k1', 'g1'), 'personal')).toEqual([])
+  })
+
+  it('учитель, которому закрыли класс, не входит даже в свою старую переписку', async () => {
+    expect(await joined(client('tOld', 'TEACHER', 'k1', 'g1'), 'closed')).toEqual([])
   })
 
   it('директор и администратор не входят в личную переписку (раньше входили)', async () => {

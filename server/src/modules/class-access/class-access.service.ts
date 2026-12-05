@@ -37,6 +37,21 @@ export class ClassAccessService {
   }
 
   /**
+   * Учитель работает только с предметами, которые ему открыли в «Доступе учителей».
+   * Остальных ролей проверка не касается: админу доступны все предметы школы.
+   */
+  async assertTeacherSubject(user: AuthUser, subjectId: string): Promise<void> {
+    if (user.role !== 'TEACHER') return
+    const own = await this.prisma.subject.findFirst({
+      where: { id: subjectId, teachers: { some: { id: user.sub } } },
+      select: { id: true },
+    })
+    if (!own) {
+      throw new ForbiddenException('Этот предмет вам не выдан. Попросите администратора открыть доступ.')
+    }
+  }
+
+  /**
    * Сотрудник школы работает с классом (отметки, ДЗ, сообщения родителям).
    * Админ — любой класс своей школы; учитель — только свои классы.
    */

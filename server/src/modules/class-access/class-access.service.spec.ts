@@ -54,6 +54,22 @@ describe('ClassAccessService', () => {
     })
   })
 
+  describe('assertTeacherSubject', () => {
+    it('открытый учителю предмет проходит; закрытый — 403', async () => {
+      prisma.subject.findFirst.mockResolvedValueOnce({ id: 's1' }).mockResolvedValueOnce(null)
+      await expect(service.assertTeacherSubject(user({ sub: 't1' }), 's1')).resolves.toBeUndefined()
+      await expect(service.assertTeacherSubject(user({ sub: 't1' }), 's2')).rejects.toThrow(ForbiddenException)
+      expect(prisma.subject.findFirst.mock.calls[0][0].where).toEqual({ id: 's1', teachers: { some: { id: 't1' } } })
+    })
+
+    it('админа и директора проверка не касается', async () => {
+      for (const role of ['ADMIN', 'SUPER_ADMIN'] as const) {
+        await expect(service.assertTeacherSubject(user({ role }), 's9')).resolves.toBeUndefined()
+      }
+      expect(prisma.subject.findFirst).not.toHaveBeenCalled()
+    })
+  })
+
   describe('assertHomeroomAccess', () => {
     const group = { id: 'g1', kindergartenId: 'k1', homeroomTeacherId: 't1' }
 

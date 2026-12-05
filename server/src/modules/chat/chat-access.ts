@@ -9,7 +9,31 @@
  *  - ADMIN / SUPER_ADMIN — только канал ADMIN (оплата, финансы) своей школы.
  *    Личные переписки учителя с родителем директору не показываются;
  *  - остальные роли (STUDENT, VIEWER) — никогда.
+ *
+ * Сверх этого учитель видит переписку, только пока у него открыт её класс (chatClassIds).
  */
+
+/** Связи учителя, по которым видно, какие классы у него открыты. */
+export const CHAT_CLASS_SELECT = {
+  groupId: true,
+  teachingGroups: { select: { id: true } },
+  homeroomGroups: { select: { id: true } },
+} as const
+
+/**
+ * Открытые учителю классы: основной, назначенные и те, где он классный руководитель —
+ * тот же набор, по которому родителю предлагают, кому из учителей написать.
+ */
+export function chatClassIds(
+  me: {
+    groupId?: string | null
+    teachingGroups?: Array<{ id: string }>
+    homeroomGroups?: Array<{ id: string }>
+  } | null,
+): string[] {
+  const ids = [me?.groupId, ...(me?.teachingGroups ?? []).map((g) => g.id), ...(me?.homeroomGroups ?? []).map((g) => g.id)]
+  return Array.from(new Set(ids.filter((x): x is string => !!x)))
+}
 export interface ChatActor {
   id: string
   role: string

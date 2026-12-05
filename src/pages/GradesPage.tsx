@@ -27,6 +27,7 @@ import dayjs from 'dayjs'
 
 import { SP, SproutPageHeader, SproutCard, SproutEmpty } from '../components/sprout'
 import { useDataStore } from '../store/dataStore'
+import TeacherNoAccess, { useIsTeacher, useTeacherWithoutClasses } from '../components/TeacherNoAccess'
 import { useAuthStore } from '../store/authStore'
 import { useFeature } from '../hooks/useFeature'
 import { termsApi, type TermDto } from '../api/termsApi'
@@ -114,6 +115,10 @@ export default function GradesPage() {
   const children = useDataStore((s) => s.children)
 
   const [subjects, setSubjects] = useState<SubjectDto[]>([])
+  const [subjectsLoaded, setSubjectsLoaded] = useState(false)
+  const isTeacher = useIsTeacher()
+  const noClasses = useTeacherWithoutClasses()
+  const noSubjects = isTeacher && subjectsLoaded && subjects.length === 0
   const [activeSubjectId, setActiveSubjectId] = useState<string | null>(null)
   const [activeGroupId, setActiveGroupId] = useState<string | null>(null)
   const [grades, setGrades] = useState<GradeDto[]>([])
@@ -180,7 +185,10 @@ export default function GradesPage() {
   useEffect(() => {
     http
       .get<SubjectDto[]>('/v1/subjects')
-      .then((r) => setSubjects(r.data))
+      .then((r) => {
+        setSubjects(r.data)
+        setSubjectsLoaded(true)
+      })
       .catch((e) =>
         message.error(e?.response?.data?.message || uiText("Не удалось загрузить предметы")),
       )
@@ -630,7 +638,9 @@ export default function GradesPage() {
         />
       )}
 
-      {subjects.length === 0 ? (
+      {noClasses || noSubjects ? (
+        <TeacherNoAccess missing={noClasses ? 'classes' : 'subjects'} />
+      ) : subjects.length === 0 ? (
         <SproutCard>
           <SproutEmpty
             icon={<GraduationCap size={32} strokeWidth={1.8} />}

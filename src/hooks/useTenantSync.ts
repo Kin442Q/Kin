@@ -101,6 +101,9 @@ export function refreshTenantData() {
   useSyncTrigger.getState().bump()
 }
 
+/** Для кого уже пришёл список классов с сервера: до этого пустой список ничего не значит. */
+export const useTenantStatus = create<{ groupsFor: string | null }>(() => ({ groupsFor: null }))
+
 /**
  * Загружает данные текущего садика из бекенда. Подключается один раз
  * в AppLayout. Перезагружается при смене пользователя или вызове
@@ -128,16 +131,22 @@ export function useTenantSync() {
       return
     }
 
-    try {
-      const [groupsRes, childrenRes] = await Promise.all([
-        http.get<GroupApi[]>('/v1/groups'),
-        http.get<StudentApi[]>('/v1/students'),
-      ])
-      setGroups(normalizeGroups(groupsRes.data))
-      setChildren(normalizeChildren(childrenRes.data))
-    } catch (e) {
-      console.error('[tenant-sync] failed', e)
+    // Классы и ученики грузятся независимо: если ученики не пришли (раздел выключен,
+    // сеть), список классов всё равно обновляется и старый не остаётся на экране.
+    const [groupsRes, childrenRes] = await Promise.allSettled([
+      http.get<GroupApi[]>('/v1/groups'),
+      http.get<StudentApi[]>('/v1/students'),
+    ])
+    // пока ждали ответ, вошли под другим аккаунтом — чужие данные не подставляем
+    if (useAuthStore.getState().user?.id !== user.id) return
+    if (groupsRes.status === 'fulfilled') {
+      setGroups(normalizeGroups(groupsRes.value.data))
+      useTenantStatus.setState({ groupsFor: user.id })
+    } else {
+      console.error('[tenant-sync] groups failed', groupsRes.reason)
     }
+    if (childrenRes.status === 'fulfilled') setChildren(normalizeChildren(childrenRes.value.data))
+    else console.error('[tenant-sync] students failed', childrenRes.reason)
   }, [user, token, setGroups, setChildren])
 
   useEffect(() => {

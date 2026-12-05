@@ -10,6 +10,7 @@ import { PrismaService } from '../../infrastructure/prisma/prisma.service'
 import { TelegramLinkService } from '../telegram/telegram-link.service'
 import { PushService } from '../push/push.module'
 import type { AuthUser } from '../../common/types/jwt-payload'
+import { ClassAccessService } from '../class-access/class-access.service'
 
 interface UpsertPaymentDto {
   studentId: string
@@ -28,10 +29,11 @@ export class PaymentsService {
     private readonly prisma: PrismaService,
     private readonly telegram: TelegramLinkService,
     private readonly push: PushService,
+    private readonly access: ClassAccessService,
   ) {}
 
   /**
-   * Список платежей за месяц. Учитель видит только свою группу.
+   * Список платежей за месяц. Учитель видит только свои классы.
    */
   async findAll(
     user: AuthUser,
@@ -42,8 +44,14 @@ export class PaymentsService {
       studentFilter.kindergartenId = user.kindergartenId
     }
     if (user.role === 'TEACHER') {
-      if (!user.groupId) return []
-      studentFilter.groupId = user.groupId
+      const classes = await this.access.teacherGroupIds(user)
+      if (params.groupId) {
+        if (!classes.includes(params.groupId)) return []
+        studentFilter.groupId = params.groupId
+      } else {
+        if (!classes.length) return []
+        studentFilter.groupId = { in: classes }
+      }
     } else if (params.groupId) {
       studentFilter.groupId = params.groupId
     }
@@ -91,7 +99,10 @@ export class PaymentsService {
     ) {
       throw new ForbiddenException('Ребёнок из другого садика')
     }
-    if (user.role === 'TEACHER' && student.groupId !== user.groupId) {
+    if (
+      user.role === 'TEACHER' &&
+      !(await this.access.teacherGroupIds(user)).includes(student.groupId ?? '')
+    ) {
       throw new ForbiddenException('Ребёнок не из вашей группы')
     }
 

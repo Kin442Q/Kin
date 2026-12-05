@@ -13,7 +13,7 @@ import {
 import { Server, Socket } from 'socket.io'
 
 import { PrismaService } from '../../infrastructure/prisma/prisma.service'
-import { canAccessConversation } from './chat-access'
+import { canAccessConversation, chatClassIds, CHAT_CLASS_SELECT } from './chat-access'
 
 interface AuthedSocket extends Socket {
   userId?: string
@@ -100,9 +100,13 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
       },
       conv,
     )
-    if (ok) {
-      client.join(`conv:${data.conversationId}`)
+    if (!ok) return
+    // учитель — только пока у него открыт класс этой переписки
+    if (client.role === 'TEACHER') {
+      const me = await this.prisma.user.findUnique({ where: { id: client.userId }, select: CHAT_CLASS_SELECT })
+      if (!chatClassIds(me).includes(conv.groupId)) return
     }
+    client.join(`conv:${data.conversationId}`)
   }
 
   @SubscribeMessage('leave')

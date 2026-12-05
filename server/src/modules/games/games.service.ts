@@ -4,6 +4,7 @@ import { IsInt, IsOptional, Max, Min } from 'class-validator'
 import { PrismaService } from '../../infrastructure/prisma/prisma.service'
 import { assertSameSchool } from '../../common/content-access'
 import type { AuthUser } from '../../common/types/jwt-payload'
+import { ClassAccessService } from '../class-access/class-access.service'
 import { GAMES, GAME_KEYS, isGameKey, type GameKey } from './game-registry'
 
 export class SubmitScoreDto {
@@ -27,7 +28,10 @@ export const shortName = (s: { firstName: string; lastName: string }) =>
 
 @Injectable()
 export class GamesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly access: ClassAccessService,
+  ) {}
 
   private assertKey(key: string): GameKey {
     if (!isGameKey(key)) throw new NotFoundException('Игра не найдена')
@@ -92,6 +96,8 @@ export class GamesService {
         throw new NotFoundException('Класс не найден')
       }
       assertSameSchool(user, g.kindergartenId ?? '')
+      // учитель видит рейтинг только своих классов
+      await this.access.assertStaffAccess(user, g)
       targetGroup = g.id
     } else {
       throw new ForbiddenException('Нет доступа')

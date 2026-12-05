@@ -48,6 +48,8 @@ interface Props {
   teachers: TeacherOption[]
   /** Школа: у урока есть предмет, учитель и кабинет; иначе только название. */
   isSchool: boolean
+  /** Учитель: subjects — только открытые ему предметы, чужие уроки при копировании дня не берём. */
+  ownSubjectsOnly?: boolean
   /** Уже внесённые уроки: для подсказок «уже есть» и копирования дня. */
   existing: ExistingLesson[]
   defaultGroupId?: string
@@ -69,6 +71,7 @@ export default function ScheduleBulkModal({
   subjects,
   teachers,
   isSchool,
+  ownSubjectsOnly = false,
   existing,
   defaultGroupId,
   defaultDays,
@@ -134,9 +137,16 @@ export default function ScheduleBulkModal({
   )
 
   const copyFromDay = (day: number) => {
-    const list = existing
+    const all = existing
       .filter((e) => e.groupId === groupId && e.dayOfWeek === day)
       .sort((a, b) => a.startTime.localeCompare(b.startTime))
+    const list = ownSubjectsOnly
+      ? all.filter((e) => !e.subjectId || subjects.some((s) => s.id === e.subjectId))
+      : all
+    if (list.length < all.length) {
+      message.info(uiText("Уроки по чужим предметам не скопированы: {0}", all.length - list.length))
+    }
+    if (list.length === 0) return
     setRows(
       list.map((e) => ({
         key: newKey(),

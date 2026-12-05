@@ -145,6 +145,18 @@ export class ScheduleService {
     })
   }
 
+  /** Учитель ставит в расписание только предметы, открытые ему в «Доступе учителей». */
+  private async assertTeacherSubjects(user: AuthUser, subjectIds: string[]) {
+    if (user.role !== 'TEACHER' || subjectIds.length === 0) return
+    const own = await this.prisma.subject.findMany({
+      where: { id: { in: subjectIds }, teachers: { some: { id: user.sub } } },
+      select: { id: true },
+    })
+    if (own.length !== subjectIds.length) {
+      throw new ForbiddenException('Этот предмет вам не выдан. Попросите администратора открыть доступ.')
+    }
+  }
+
   /** Класс из своей школы; учитель — только свой класс. */
   private async assertGroupAccess(user: AuthUser, groupId: string) {
     const group = await this.prisma.group.findUnique({ where: { id: groupId } })
@@ -160,6 +172,7 @@ export class ScheduleService {
 
   async create(user: AuthUser, dto: CreateScheduleDto) {
     await this.assertGroupAccess(user, dto.groupId)
+    await this.assertTeacherSubjects(user, dto.subjectId ? [dto.subjectId] : [])
     return this.prisma.scheduleItem.create({ data: dto })
   }
 
@@ -196,6 +209,7 @@ export class ScheduleService {
         })
       : []
     if (subjects.length !== subjectIds.length) throw new NotFoundException('Предмет не найден')
+    await this.assertTeacherSubjects(user, subjectIds)
     const subjectName = new Map(subjects.map((x) => [x.id, x.name]))
 
     const teacherIds = Array.from(new Set(dto.lessons.map((l) => l.teacherId).filter((x): x is string => !!x)))
@@ -266,6 +280,10 @@ export class ScheduleService {
       !(await this.teacherGroupIds(user)).includes(existing.groupId)
     ) {
       throw new ForbiddenException('Можно менять расписание только своих классов')
+    }
+    // кабинет или время чужого урока поправить можно, а подставить чужой предмет — нет
+    if (dto.subjectId && dto.subjectId !== existing.subjectId) {
+      await this.assertTeacherSubjects(user, [dto.subjectId])
     }
     return this.prisma.scheduleItem.update({ where: { id }, data: dto })
   }

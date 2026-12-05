@@ -222,7 +222,13 @@ export function createFakeChatDb(seed: FakeSeed) {
       },
       findUnique: async (opts: Any) => {
         const u = userById(opts.where.id)
-        return u ? { ...u } : null
+        return u
+          ? {
+              ...u,
+              teachingGroups: (u.teachingGroupIds ?? []).map((id) => ({ id })),
+              homeroomGroups: (u.homeroomGroupIds ?? []).map((id) => ({ id })),
+            }
+          : null
       },
     },
     student: {

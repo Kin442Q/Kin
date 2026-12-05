@@ -4,6 +4,7 @@ import type { Prisma } from '@prisma/client'
 import { PrismaService } from '../../infrastructure/prisma/prisma.service'
 import { assertCanManage, assertSameSchool, requireSchool } from '../../common/content-access'
 import type { AuthUser } from '../../common/types/jwt-payload'
+import { ClassAccessService } from '../class-access/class-access.service'
 import type { CreateQuizDto, SubmitAttemptDto, UpdateQuizDto } from './quizzes.dto'
 import {
   bestOf,
@@ -19,7 +20,10 @@ const isStaff = (u: AuthUser) => u.role === 'TEACHER' || u.role === 'ADMIN' || u
 
 @Injectable()
 export class QuizzesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly access: ClassAccessService,
+  ) {}
 
   // ─── вспомогательное ────────────────────────────────────────────
 
@@ -123,6 +127,7 @@ export class QuizzesService {
     const kindergartenId = requireSchool(user)
     validateQuestions(dto.questions as QuestionInput[])
     await this.assertRefs(kindergartenId, dto.subjectId, dto.examTrackId)
+    if (dto.subjectId) await this.access.assertTeacherSubject(user, dto.subjectId)
 
     return this.prisma.quiz.create({
       data: {
@@ -152,6 +157,9 @@ export class QuizzesService {
     assertCanManage(user, quiz)
     if (dto.questions) validateQuestions(dto.questions as QuestionInput[])
     await this.assertRefs(quiz.kindergartenId, dto.subjectId, dto.examTrackId)
+    if (dto.subjectId && dto.subjectId !== quiz.subjectId) {
+      await this.access.assertTeacherSubject(user, dto.subjectId)
+    }
 
     const data: Prisma.QuizUncheckedUpdateInput = {}
     if (dto.title !== undefined) data.title = dto.title.trim()
@@ -194,8 +202,10 @@ export class QuizzesService {
     const quiz = await this.loadQuiz(id)
     assertSameSchool(user, quiz.kindergartenId)
 
+    // учитель видит результаты только учеников своих классов
+    const classes = user.role === 'TEACHER' ? await this.access.teacherGroupIds(user) : null
     const attempts = await this.prisma.quizAttempt.findMany({
-      where: { quizId: id },
+      where: { quizId: id, ...(classes ? { student: { groupId: { in: classes } } } : {}) },
       orderBy: { createdAt: 'desc' },
       select: {
         score: true,

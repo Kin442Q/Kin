@@ -30,6 +30,7 @@ import {
   type StaffConversation,
 } from '../api/chatApi'
 import { pickTeacherId, teacherOptionText } from './chatTeachers'
+import TeacherNoAccess, { useTeacherWithoutClasses } from '../components/TeacherNoAccess'
 
 const { Text } = Typography
 
@@ -39,6 +40,7 @@ export default function ChatPage() {
   const { message } = AntdApp.useApp()
   const user = useAuthStore((s) => s.user)
   const isParent = user?.role === 'PARENT'
+  const noClasses = useTeacherWithoutClasses()
   const screens = useBreakpoint()
   const isMobile = !screens.md
   // На телефоне чат занимает почти весь экран, на десктопе — фиксированная высота.
@@ -507,7 +509,9 @@ export default function ChatPage() {
         </div>
       )}
 
-      {loading ? (
+      {noClasses ? (
+        <TeacherNoAccess missing="classes" />
+      ) : loading ? (
         <Card className="glass" bordered={false}>
           <Spin />
         </Card>

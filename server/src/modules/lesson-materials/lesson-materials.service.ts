@@ -113,6 +113,7 @@ export class LessonMaterialsService {
         select: { id: true },
       })
       if (!s) throw new NotFoundException('Предмет не найден')
+      await this.classAccess.assertTeacherSubject(user, dto.subjectId)
     }
 
     const description = dto.description?.trim() || null

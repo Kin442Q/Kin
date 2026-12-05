@@ -9,6 +9,7 @@ import { SP, SproutPageHeader, SproutEmpty } from '../components/sprout'
 import WeekSchedule from '../components/WeekSchedule'
 import ScheduleBulkModal from '../components/ScheduleBulkModal'
 import { useDataStore } from '../store/dataStore'
+import TeacherNoAccess, { useIsTeacher, useTeacherWithoutClasses } from '../components/TeacherNoAccess'
 import { useLabels } from '../hooks/useLabels'
 import { http } from '../api'
 import { compareClassNames, groupByGrade } from '../lib/classes'
@@ -53,6 +54,8 @@ const lessonsWord = (n: number) =>
 export default function SchedulePage() {
   const { message } = AntdApp.useApp()
   const groups = useDataStore((s) => s.groups)
+  const isTeacher = useIsTeacher()
+  const noClasses = useTeacherWithoutClasses()
   const L = useLabels()
   const isSchool = L.isSchool
 
@@ -166,13 +169,17 @@ export default function SchedulePage() {
         iconAccent="blue"
         description={uiText("Уроки по классам: предмет, учитель, кабинет")}
         actions={
-          <Button type="primary" icon={<PlusOutlined />} onClick={() => openBulk([])}>
-            {uiText("Добавить уроки")}
-          </Button>
+          noClasses ? undefined : (
+            <Button type="primary" icon={<PlusOutlined />} onClick={() => openBulk([])}>
+              {uiText("Добавить уроки")}
+            </Button>
+          )
         }
       />
 
-      {groups.length === 0 ? (
+      {noClasses ? (
+        <TeacherNoAccess missing="classes" />
+      ) : groups.length === 0 ? (
         <Card className="glass" bordered={false}>
           <SproutEmpty
             icon={<Calendar size={28} strokeWidth={1.8} />}
@@ -285,6 +292,7 @@ export default function SchedulePage() {
         subjects={subjects}
         teachers={teacherOptions}
         isSchool={isSchool}
+        ownSubjectsOnly={isTeacher}
         existing={items}
         defaultGroupId={bulkGroup}
         defaultDays={bulkDays}

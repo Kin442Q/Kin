@@ -180,6 +180,33 @@ describe('ChatService — приватность переписок', () => {
     })
   })
 
+  describe('учителю закрыли класс', () => {
+    // tB вёл g1 и переписывался с родителями; администратор убрал у него этот класс
+    beforeEach(async () => {
+      const seed = world()
+      seed.users.find((u) => u.id === 'tB')!.teachingGroupIds = []
+      await build(seed)
+    })
+
+    it('переписки этого класса пропадают из списка и счётчика', async () => {
+      expect(await service.listConversations(tB)).toEqual([])
+      expect(await service.unreadCount(tB)).toEqual({ count: 0 })
+    })
+
+    it('по прямому id их не открыть и не написать в них', async () => {
+      await expect(service.conversationMessages(tB, 'c2')).rejects.toThrow(ForbiddenException)
+      await expect(service.staffSend(tB, 'c2', 'Здравствуйте')).rejects.toThrow(ForbiddenException)
+    })
+
+    it('классный руководитель видит свой класс, даже если он не отмечен в «Доступе учителей»', async () => {
+      const seed = world()
+      const tAuser = seed.users.find((u) => u.id === 'tA')!
+      tAuser.groupId = null
+      await build(seed)
+      expect(ids(await service.listConversations(tA))).toEqual(['c1'])
+    })
+  })
+
   // ─── Сообщения по id ─────────────────────────────────────────────────
 
   describe('conversationMessages / staffSend', () => {
