@@ -51,6 +51,8 @@ export interface StudentGrade {
   id: string
   value: number
   type: string
+  /** Изложение: две оценки, из которых получен итог. */
+  essayParts?: number[]
   date: string
   comment: string | null
   subject: SubjectRef

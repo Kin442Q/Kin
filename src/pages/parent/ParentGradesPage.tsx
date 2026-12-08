@@ -29,6 +29,7 @@ import {
   type AttendanceDay,
 } from '../../api/parentApi'
 import { STATUS_COLOR, STATUS_LABEL } from '../../api/schoolApi'
+import { essayCaption, formatGrade, isEssay } from '../../lib/essayGrade'
 
 const { Text } = Typography
 
@@ -229,14 +230,14 @@ export default function ParentGradesPage() {
                         flexShrink: 0,
                       }}
                     >
-                      {g.value}
+                      {formatGrade(g.value)}
                     </div>
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div style={{ fontWeight: 700, color: SP.text }}>
                         {g.subject?.name ?? '—'}
                       </div>
                       <Text type="secondary" style={{ fontSize: 12 }}>
-                        {dayjs(g.date).format('D MMM')} · {gradeTypeLabel(g.type)}
+                        {dayjs(g.date).format('D MMM')} · {isEssay(g) ? essayCaption(g) : gradeTypeLabel(g.type)}
                         {g.author && ` · ${g.author.fullName}`}
                       </Text>
                       {g.comment && (

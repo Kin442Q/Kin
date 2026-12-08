@@ -18,6 +18,8 @@ import {
 import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger'
 import { GradeType } from '@prisma/client'
 import {
+  ArrayMaxSize,
+  ArrayMinSize,
   IsArray,
   IsDateString,
   IsEnum,
@@ -27,6 +29,7 @@ import {
   Max,
   MaxLength,
   Min,
+  ValidateIf,
 } from 'class-validator'
 
 import { PrismaService } from '../../infrastructure/prisma/prisma.service'
@@ -49,10 +52,16 @@ class UpdateSubjectDto {
   @IsOptional() @IsString() color?: string
 }
 
-class UpsertGradeDto {
+export class UpsertGradeDto {
   @IsString() studentId!: string
   @IsString() subjectId!: string
-  @IsInt() @Min(1) @Max(10) value!: number
+  /** Для изложения не нужна: итог сервер считает сам из essayParts. */
+  @ValidateIf((dto: UpsertGradeDto) => dto.essayParts == null)
+  @IsInt() @Min(1) @Max(10) value?: number
+  /** Изложение: ровно две оценки. */
+  @IsOptional() @IsArray() @ArrayMinSize(2) @ArrayMaxSize(2)
+  @IsInt({ each: true }) @Min(1, { each: true }) @Max(10, { each: true })
+  essayParts?: number[]
   @IsOptional() @IsEnum(GradeType) type?: GradeType
   @IsDateString() date!: string
   @IsOptional() @IsString() @MaxLength(500) comment?: string
@@ -247,14 +256,17 @@ export class SchoolService {
       throw new ForbiddenException('Объект из другого учреждения')
     }
 
-    if (dto.value < 1) throw new BadRequestException('Оценка должна быть >= 1')
+    // Изложение: итог — среднее двух оценок без округления (6 и 7 → 6,5). Присланный value не берём.
+    const parts = dto.essayParts ?? null
+    const value = parts ? (parts[0] + parts[1]) / 2 : (dto.value as number)
+    if (value < 1) throw new BadRequestException('Оценка должна быть >= 1')
 
     const grade = await this.prisma.grade.create({
       data: {
         studentId: dto.studentId,
         subjectId: dto.subjectId,
-        value: dto.value,
-        type: dto.type ?? 'CLASSWORK',
+        value,
+        ...(parts ? { type: 'OTHER' as const, essayParts: parts } : { type: dto.type ?? 'CLASSWORK' }),
         date: new Date(dto.date),
         comment: dto.comment,
         authorId: user.sub,
@@ -267,7 +279,7 @@ export class SchoolService {
     this.push
       .sendToStudentParents(dto.studentId, {
         title: `Новая оценка · ${grade.subject.name}`,
-        body: `${dto.value}${dto.comment ? ' · ' + dto.comment : ''}`,
+        body: `${String(value).replace('.', ',')}${parts ? ' · Изложение' : ''}${dto.comment ? ' · ' + dto.comment : ''}`,
         data: { kind: 'grade', gradeId: grade.id, studentId: dto.studentId },
       })
       .catch(() => {})

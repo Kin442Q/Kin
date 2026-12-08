@@ -8,6 +8,7 @@ import { SP, SproutCard, SproutEmpty, GreetingBanner } from '../../components/sp
 import StudentHomeworkCard from '../../components/student/StudentHomeworkCard'
 import { useAuthStore } from '../../store/authStore'
 import { useFeature } from '../../hooks/useFeature'
+import { formatGrade } from '../../lib/essayGrade'
 import {
   studentApi,
   type StudentGrade,
@@ -154,7 +155,7 @@ export default function StudentHomePage() {
                   }}
                 >
                   <Tag color={gradeColor(g.value)} style={{ margin: 0, fontWeight: 700 }}>
-                    {g.value}
+                    {formatGrade(g.value)}
                   </Tag>
                   <span style={{ fontSize: 13 }}>{g.subject.name}</span>
                   <span style={{ fontSize: 11, color: SP.muted }}>{dayjs(g.date).format('DD.MM')}</span>

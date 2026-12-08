@@ -17,6 +17,7 @@ import { ScreenHeading } from '../components/ui'
 import { colors, shadow } from '../theme/colors'
 import { averageColor, gradeTone } from '../lib/gradeStyle'
 import { gradeScaleMax } from '../lib/gradeMarks'
+import { essayCaption, formatGrade, isEssay } from '../lib/essayGrade'
 import { trendLabel, weeklyTrend } from '../lib/gradeTrend'
 import { plural } from '../lib/classes'
 import { studentApi, type StudentGrades } from '../api/student'
@@ -166,7 +167,7 @@ export default function StudentGradesScreen() {
                         const tone = gradeTone(v, scaleMax)
                         return (
                           <View key={i} style={[styles.mark, { backgroundColor: tone.bg }]}>
-                            <Text style={[styles.markText, { color: tone.fg }]}>{v}</Text>
+                            <Text style={[styles.markText, { color: tone.fg }]}>{formatGrade(v)}</Text>
                           </View>
                         )
                       })}
@@ -183,12 +184,12 @@ export default function StudentGradesScreen() {
               return (
                 <View key={g.id} style={styles.recentRow}>
                   <View style={[styles.recentBadge, { backgroundColor: tone.bg }]}>
-                    <Text style={[styles.recentBadgeText, { color: tone.fg }]}>{g.value}</Text>
+                    <Text style={[styles.recentBadgeText, { color: tone.fg }]}>{formatGrade(g.value)}</Text>
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.subjectName}>{g.subject.name}</Text>
                     <Text style={styles.meta}>
-                      {TYPE_LABEL[g.type] ?? g.type} · {dayjs(g.date).format('D MMM')}
+                      {isEssay(g) ? essayCaption(g) : (TYPE_LABEL[g.type] ?? g.type)} · {dayjs(g.date).format('D MMM')}
                     </Text>
                     {g.comment ? <Text style={styles.comment}>{g.comment}</Text> : null}
                   </View>
@@ -229,7 +230,7 @@ const styles = themedStyles(() => ({
   },
   subjectName: { fontSize: 15, fontWeight: '800', color: colors.text },
   marks: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  mark: { width: 30, height: 30, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  mark: { minWidth: 30, paddingHorizontal: 3, height: 30, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   markText: { fontSize: 14, fontWeight: '800' },
   avg: { fontSize: 22, fontWeight: '800', letterSpacing: -0.4 },
   sectionTitle: { fontSize: 16, fontWeight: '800', letterSpacing: -0.2, color: colors.text, marginTop: 6 },

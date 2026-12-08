@@ -29,6 +29,8 @@ export interface GradeDto {
   subjectId: string
   value: number
   type: GradeType
+  /** Изложение: две оценки, из которых получен итог; пусто — обычная оценка. */
+  essayParts?: number[]
   date: string
   comment: string | null
   authorId: string
@@ -98,8 +100,10 @@ export const schoolApi = {
   createGrade: (dto: {
     studentId: string
     subjectId: string
-    value: number
+    value?: number
     type?: GradeType
+    /** Изложение: две оценки вместо value — итог считает сервер. */
+    essayParts?: number[]
     date: string
     comment?: string
   }) => http.post<GradeDto>('/v1/grades', dto).then((r) => r.data),

@@ -12,6 +12,7 @@ import { ScreenHeading } from '../components/ui'
 import { colors, radius } from '../theme/colors'
 import { averageColor, gradeTone } from '../lib/gradeStyle'
 import { gradeScaleMax } from '../lib/gradeMarks'
+import { essayCaption, formatGrade, isEssay } from '../lib/essayGrade'
 import { trendLabel, weeklyTrend } from '../lib/gradeTrend'
 import { hasFeature } from '../lib/features'
 import { useAuthStore } from '../store/authStore'
@@ -114,6 +115,8 @@ export default function ParentGradesScreen() {
     termReport?.kidId === activeKidId ? termReport.report.scaleMax : undefined,
     grades.map((g) => g.value),
   )
+  // Оценки за изложения (сервер отдаёт новые первыми): родитель видит, из чего получился итог
+  const essays = grades.filter(isEssay).slice(0, 10)
   // Как изменился средний балл за неделю; null, если сравнивать не с чем или он не изменился
   const trend = useMemo(() => weeklyTrend(grades), [grades, uiLanguage()])
   const upcoming = [...homework]
@@ -225,7 +228,7 @@ export default function ParentGradesScreen() {
                           const tone = gradeTone(v, scaleMax)
                           return (
                             <View key={i} style={[styles.mark, { backgroundColor: tone.bg }]}>
-                              <Text style={[styles.markText, { color: tone.fg }]}>{v}</Text>
+                              <Text style={[styles.markText, { color: tone.fg }]}>{formatGrade(v)}</Text>
                             </View>
                           )
                         })}
@@ -236,6 +239,27 @@ export default function ParentGradesScreen() {
                 )
               })
             )}
+
+            {essays.length > 0 && <Text style={styles.sectionTitle}>{uiText("Изложения")}</Text>}
+            {essays.map((g) => {
+              const tone = gradeTone(g.value, scaleMax)
+              return (
+                <Card key={g.id} padding={12} style={styles.subjectRow}>
+                  <View style={[styles.essayBadge, { backgroundColor: tone.bg }]}>
+                    <Text style={[styles.essayBadgeText, { color: tone.fg }]}>{formatGrade(g.value)}</Text>
+                  </View>
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <Text style={styles.subjectName} numberOfLines={1}>
+                      {g.subject?.name ?? '—'}
+                    </Text>
+                    <Text style={styles.essayMeta}>
+                      {essayCaption(g)} · {dayjs(g.date).format('D MMM')}
+                    </Text>
+                    {g.comment ? <Text style={styles.hwDesc}>{g.comment}</Text> : null}
+                  </View>
+                </Card>
+              )
+            })}
           </>
         ) : upcoming.length === 0 ? (
           <EmptyState title={uiText("Заданий нет")} hint={uiText("Ближайших домашних заданий не найдено.")} />
@@ -290,9 +314,13 @@ const styles = themedStyles(() => ({
   subjectRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   subjectName: { fontSize: 15, fontWeight: '700', color: colors.text, flexShrink: 1 },
   marks: { flexDirection: 'row', gap: 4, flexWrap: 'wrap' },
-  mark: { width: 24, height: 24, borderRadius: 7, alignItems: 'center', justifyContent: 'center' },
+  mark: { minWidth: 24, paddingHorizontal: 3, height: 24, borderRadius: 7, alignItems: 'center', justifyContent: 'center' },
   markText: { fontSize: 13, fontWeight: '800' },
   avg: { fontSize: 22, fontWeight: '800', letterSpacing: -0.4 },
+  sectionTitle: { fontSize: 16, fontWeight: '800', letterSpacing: -0.2, color: colors.text, marginTop: 6 },
+  essayBadge: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  essayBadgeText: { fontSize: 20, fontWeight: '800' },
+  essayMeta: { fontSize: 12, fontWeight: '600', color: colors.muted },
   hwHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
   due: { fontSize: 12, fontWeight: '700', color: colors.roseDeep },
   hwText: { fontSize: 14, color: colors.text, lineHeight: 20 },

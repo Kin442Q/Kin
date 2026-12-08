@@ -37,6 +37,7 @@ import { studentsApi, type StudentDto } from '../api/students'
 import { attendanceApi, type AttendanceStatus } from '../api/attendance'
 import { absenceMark } from '../lib/absenceMarks'
 import { byMonth, dayMarks, type DayMark } from '../lib/gradeMarks'
+import { essayCaption, essayFormula, essayValue, formatGrade, isEssay } from '../lib/essayGrade'
 import { hasFeature } from '../lib/features'
 import { useAuthStore } from '../store/authStore'
 import {
@@ -55,6 +56,12 @@ const TYPE_LABELS: Record<GradeType, string> = localizeCopy({
   PROJECT: 'Проект',
   OTHER: 'Другое',
 })
+
+/** Выбор в окне оценки. «Изложение» для сервера не тип, а две оценки (essayParts). */
+type GradeKind = GradeType | 'ESSAY'
+
+/** Что сохраняем из окна: одну оценку или две оценки изложения. */
+type NewMark = { value: number; type: GradeType } | { essayParts: number[] }
 
 /**
  * Журнал оценок. Начинается с выбора класса и предмета: пока они не выбраны, учеников нет —
@@ -110,7 +117,10 @@ export default function TeacherGradesScreen() {
   // Быстрый ввод
   const [editingStudent, setEditingStudent] = useState<StudentDto | null>(null)
   const [date, setDate] = useState(today)
-  const [type, setType] = useState<GradeType>('CLASSWORK')
+  const [type, setType] = useState<GradeKind>('CLASSWORK')
+  // Изложение: две оценки и та, что сейчас заполняется
+  const [parts, setParts] = useState<[number | null, number | null]>([null, null])
+  const [slot, setSlot] = useState<0 | 1>(0)
   const [comment, setComment] = useState('')
   const [saving, setSaving] = useState(false)
 
@@ -350,6 +360,8 @@ export default function TeacherGradesScreen() {
     setDate(today)
     setCalendarOpen(!scheduleLoading && dayStatus(today, rules) !== 'ok')
     setType('CLASSWORK')
+    setParts([null, null])
+    setSlot(0)
     setComment('')
   }
 
@@ -362,8 +374,8 @@ export default function TeacherGradesScreen() {
     )
   }
 
-  /** Мгновенно ставит оценку value текущему editingStudent. */
-  const quickSave = async (value: number) => {
+  /** Ставит оценку из окна текущему editingStudent. */
+  const saveFromModal = async (mark: NewMark) => {
     if (!editingStudent || !activeSubjectId || !ready) return
     if (scheduleLoading || dayStatus(date, rules) !== 'ok') return
     setSaving(true)
@@ -371,8 +383,7 @@ export default function TeacherGradesScreen() {
       await schoolApi.createGrade({
         studentId: editingStudent.id,
         subjectId: activeSubjectId,
-        value,
-        type,
+        ...mark,
         date,
         comment: comment.trim() || undefined,
       })
@@ -387,6 +398,17 @@ export default function TeacherGradesScreen() {
     } finally {
       setSaving(false)
     }
+  }
+
+  /** Кнопка в окне: обычная оценка сохраняется сразу, для изложения заполняет одну из двух. */
+  const pressKey = (value: number) => {
+    if (type !== 'ESSAY') {
+      void saveFromModal({ value, type })
+      return
+    }
+    const next: [number | null, number | null] = slot === 0 ? [value, parts[1]] : [parts[0], value]
+    setParts(next)
+    setSlot(slot === 0 || next[0] !== null ? 1 : 0)
   }
 
   /** Оценка с клавиатуры: сегодняшняя оценка за урок выбранному ученику, затем — следующий по списку. */
@@ -468,8 +490,8 @@ export default function TeacherGradesScreen() {
 
   const removeGrade = (g: GradeDto) => {
     Alert.alert(
-      uiText("Оценка") + g.value,
-      `${TYPE_LABELS[g.type]} · ${dayjs(g.date).format('D MMM')}${g.comment ? '\n«' + g.comment + '»' : ''}`,
+      uiText("Оценка") + formatGrade(g.value),
+      `${isEssay(g) ? essayCaption(g) : TYPE_LABELS[g.type]} · ${dayjs(g.date).format('D MMM')}${g.comment ? '\n«' + g.comment + '»' : ''}`,
       [
         { text: uiText("Отмена"), style: 'cancel' },
         {
@@ -527,6 +549,8 @@ export default function TeacherGradesScreen() {
         ? uiText("В этот день каникулы.")
         : uiText("В этот день по расписанию нет урока по этому предмету.")
   const dateOff = scheduleLoading || !!dateBlock
+  const essay = type === 'ESSAY'
+  const [first, second] = parts
   const prevLesson = findLessonDay(addDays(date, -1), -1, rules)
   const nextLesson = findLessonDay(addDays(date, 1), 1, rules)
   const calendarHint = schedule?.failed
@@ -983,7 +1007,7 @@ export default function TeacherGradesScreen() {
         )}
         {dateBlock ? <Text style={styles.keypadBlock}>{dateBlock}</Text> : null}
 
-        <Select<GradeType>
+        <Select<GradeKind>
           label={uiText("Тип")}
           value={type}
           onChange={setType}
@@ -994,6 +1018,7 @@ export default function TeacherGradesScreen() {
             { value: 'EXAM', label: uiText("Экзамен") },
             { value: 'PROJECT', label: uiText("Проект") },
             { value: 'OTHER', label: uiText("Другое") },
+            { value: 'ESSAY', label: uiText("Изложение") },
           ]}
           columns={3}
         />
@@ -1005,14 +1030,38 @@ export default function TeacherGradesScreen() {
           placeholder={uiText("За что")}
         />
 
-        {/* Большие кнопки оценок — мгновенное сохранение */}
-        <Text style={styles.gradePadLabel}>{uiText("Нажмите оценку — она сразу сохранится")}</Text>
+        {essay && (
+          <View style={styles.essayRow}>
+            {([0, 1] as const).map((i) => (
+              <Pressable
+                key={i}
+                accessibilityRole="button"
+                accessibilityState={{ selected: slot === i }}
+                accessibilityLabel={`${uiText("Оценка {0}", i + 1)}: ${parts[i] ?? '—'}`}
+                onPress={() => setSlot(i)}
+                style={[styles.essaySlot, slot === i && styles.essaySlotOn]}
+              >
+                <Text style={styles.essaySlotLabel}>{uiText("Оценка {0}", i + 1)}</Text>
+                <Text style={styles.essaySlotValue}>{parts[i] ?? '—'}</Text>
+              </Pressable>
+            ))}
+          </View>
+        )}
+
+        {/* Большие кнопки оценок: обычная сохраняется сразу, изложение — кнопкой ниже */}
+        {essay && first !== null && second !== null ? (
+          <Text style={styles.essayFormula}>{essayFormula(first, second)}</Text>
+        ) : (
+          <Text style={styles.gradePadLabel}>
+            {essay ? uiText("Нажмите две оценки: за изложение выйдет их среднее.") : uiText("Нажмите оценку — она сразу сохранится")}
+          </Text>
+        )}
         <View style={styles.gradePad}>
           {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((v) => (
             <Pressable
               key={v}
               disabled={saving || dateOff || !!modalStatus}
-              onPress={() => quickSave(v)}
+              onPress={() => pressKey(v)}
               style={({ pressed }) => [
                 styles.gradeKey,
                 {
@@ -1026,6 +1075,16 @@ export default function TeacherGradesScreen() {
             </Pressable>
           ))}
         </View>
+
+        {essay && first !== null && second !== null && (
+          <Btn
+            block
+            disabled={saving || dateOff || !!modalStatus}
+            onPress={() => void saveFromModal({ essayParts: [first, second] })}
+          >
+            {uiText("Поставить {0}", formatGrade(essayValue(first, second)))}
+          </Btn>
+        )}
 
         {attendanceOn && editingStudent && (
           <View style={{ gap: 6 }}>
@@ -1081,7 +1140,7 @@ function MarkChip({
   onPress: () => void
 }) {
   const absence = mark.status ? absenceMark(mark.status) : null
-  const text = absence ? absence.letter : String(mark.grade?.value ?? '')
+  const text = absence ? absence.letter : mark.grade ? formatGrade(mark.grade.value) : ''
   return (
     <Pressable
       onPress={onPress}
@@ -1266,6 +1325,20 @@ const styles = themedStyles(() => ({
     justifyContent: 'center',
   },
   gradeKeyText: { color: '#fff', fontSize: 22, fontWeight: '800' },
+  essayRow: { flexDirection: 'row', gap: 8 },
+  essaySlot: {
+    flex: 1,
+    alignItems: 'center',
+    paddingVertical: 4,
+    borderRadius: radius.md,
+    borderWidth: 2,
+    borderColor: colors.border,
+    backgroundColor: colors.surfaceAlt,
+  },
+  essaySlotOn: { borderColor: colors.primary },
+  essaySlotLabel: { fontSize: 12, fontWeight: '700', color: colors.muted },
+  essaySlotValue: { fontSize: 22, fontWeight: '800', color: colors.text },
+  essayFormula: { fontSize: 17, fontWeight: '800', color: colors.text, textAlign: 'center' },
   cardOn: { borderWidth: 2, borderColor: colors.primary, backgroundColor: colors.surfaceStrong },
   initial: {
     width: 38,

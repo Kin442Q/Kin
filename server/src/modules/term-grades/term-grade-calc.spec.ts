@@ -26,6 +26,11 @@ describe('расчёт итога четверти', () => {
     })
   })
 
+  it('дробные оценки за изложение входят в среднее, итог четверти остаётся целым', () => {
+    expect(calculateTermGrade(marks(6.5, 6.5), 10)).toMatchObject({ value: 7, average: 6.5 })
+    expect(calculateTermGrade(marks(6.5, 6, 6), 10)).toMatchObject({ value: 6, average: 6.17 })
+  })
+
   it('средний балл с двумя знаками, число оценок и дата последней оценки', () => {
     const grades = [
       { value: 4, date: d('2026-11-20') },

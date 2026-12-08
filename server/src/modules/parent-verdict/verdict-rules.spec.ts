@@ -448,6 +448,12 @@ describe('Оценки вне шкалы', () => {
     expect(first(run({ grades: grades('a', 'math', [0, 4], '2026-10') })).blocked).not.toBeNull()
   })
 
+  it('6,5 за изложение — обычная оценка, ученика не блокирует', () => {
+    const r = first(run({ grades: grades('a', 'math', [6.5, 8], '2026-10') }, 'TEN'))
+    expect(r.blocked).toBeNull()
+    expect(subjectOf(r, 'math')?.average).toBe(7.3)
+  })
+
   it('на десятибалльной шкале 7 и 10 — обычные оценки', () => {
     const r = first(run({ grades: grades('a', 'math', [7, 10], '2026-10') }, 'TEN'))
     expect(r.blocked).toBeNull()

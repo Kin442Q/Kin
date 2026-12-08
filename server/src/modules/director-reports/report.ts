@@ -36,7 +36,8 @@ export function buildEducationReport(input: ReportInput) {
   const inPeriod = (date: string) => date >= input.from && date <= input.effectiveTo
   const rows = input.grades.filter(row=>studentMap.has(row.studentId) && subjectMap.has(row.subjectId) && inPeriod(row.date))
   const max = input.scale === 'ten' ? 10 : 5
-  const valid = (value: number) => Number.isInteger(value) && value >= 1 && value <= max
+  // Балл целый или с половиной: за изложение бывает 6,5.
+  const valid = (value: number) => Number.isInteger(value * 2) && value >= 1 && value <= max
   const classified = input.scale === 'unset' ? [] : rows.filter(row=>valid(row.value))
   const byStudent=indexRows(rows,row=>row.studentId)
   const classifiedByStudent=indexRows(classified,row=>row.studentId)

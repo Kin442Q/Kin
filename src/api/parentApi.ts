@@ -94,6 +94,8 @@ export interface ParentGrade {
   subjectId: string
   value: number
   type: 'CLASSWORK' | 'HOMEWORK' | 'CONTROL' | 'EXAM' | 'PROJECT' | 'OTHER'
+  /** Изложение: две оценки, из которых получен итог. */
+  essayParts?: number[]
   date: string
   comment: string | null
   subject?: { id: string; name: string; color: string }

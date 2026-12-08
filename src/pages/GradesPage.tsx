@@ -32,6 +32,7 @@ import { useAuthStore } from '../store/authStore'
 import { useFeature } from '../hooks/useFeature'
 import { termsApi, type TermDto } from '../api/termsApi'
 import { matchesName } from '../lib/studentSearch'
+import { essayCaption, essayFormula, formatGrade, isEssay } from '../lib/essayGrade'
 import { termGradesApi, type TermGradeItem } from '../api/termGradesApi'
 import TermGradeModal from '../components/TermGradeModal'
 import { http } from '../api'
@@ -67,6 +68,8 @@ interface GradeDto {
   subjectId: string
   value: number
   type: GradeType
+  /** Изложение: две оценки, из которых получен итог; пусто — обычная оценка. */
+  essayParts?: number[]
   date: string
   comment: string | null
   authorId: string
@@ -83,6 +86,13 @@ const TYPE_LABELS: Record<GradeType, string> = localizeCopy({
   PROJECT: 'Проект',
   OTHER: 'Другое',
 })
+
+// «Изложение» — выбор в окне оценки. Для сервера это не тип, а две оценки (essayParts).
+const ESSAY = 'ESSAY'
+
+function gradeLabel(g: GradeDto): string {
+  return isEssay(g) ? essayCaption(g) : TYPE_LABELS[g.type]
+}
 
 // Русские названия месяцев и коротких дней недели — без зависимости от
 // глобальной локали dayjs (она по умолчанию английская).
@@ -178,6 +188,9 @@ export default function GradesPage() {
   const [form] = Form.useForm()
   const [saving, setSaving] = useState(false)
   const modalDate = Form.useWatch('date', form) as dayjs.Dayjs | undefined
+  const essay = Form.useWatch('type', form) === ESSAY
+  const part1 = Form.useWatch('part1', form) as number | null | undefined
+  const part2 = Form.useWatch('part2', form) as number | null | undefined
 
   const journalRef = useRef<HTMLDivElement>(null)
 
@@ -509,8 +522,9 @@ export default function GradesPage() {
       await http.post('/v1/grades', {
         studentId: editing.studentId,
         subjectId: activeSubjectId,
-        value: Number(v.value),
-        type: v.type,
+        ...(v.type === ESSAY
+          ? { essayParts: [Number(v.part1), Number(v.part2)] }
+          : { value: Number(v.value), type: v.type }),
         date: dayjs(v.date).format('YYYY-MM-DD'),
         comment: v.comment || undefined,
       })
@@ -1049,11 +1063,11 @@ export default function GradesPage() {
                                             >
                                               <Popconfirm
                                                 disabled={!canGrade}
-                                                title={uiText("Удалить оценку {0}?", g.value)}
+                                                title={uiText("Удалить оценку {0}?", formatGrade(g.value))}
                                                 description={
                                                   <div style={{ fontSize: 12 }}>
                                                     <div>
-                                                      {TYPE_LABELS[g.type]} ·{' '}
+                                                      {gradeLabel(g)} ·{' '}
                                                       {dayjs(g.date).format('D MMM')}
                                                     </div>
                                                     {g.comment && <div>«{g.comment}»</div>}
@@ -1067,9 +1081,9 @@ export default function GradesPage() {
                                                 <span
                                                   className="gj-grade"
                                                   style={{ background: gradeColor(g.value) }}
-                                                  title={`${TYPE_LABELS[g.type]} · ${dayjs(g.date).format('D MMM')}${g.comment ? ' · ' + g.comment : ''}`}
+                                                  title={`${gradeLabel(g)} · ${dayjs(g.date).format('D MMM')}${g.comment ? ' · ' + g.comment : ''}`}
                                                 >
-                                                  {g.value}
+                                                  {formatGrade(g.value)}
                                                 </span>
                                               </Popconfirm>
                                             </span>
@@ -1169,26 +1183,49 @@ export default function GradesPage() {
       >
         <Form layout="vertical" form={form}>
           <Row gutter={12}>
-            <Col span={12}>
-              <Form.Item
-                name="value"
-                label={uiText("Оценка")}
-                rules={[{ required: true, message: uiText("Введите оценку") }]}
-              >
-                <InputNumber min={1} max={10} style={{ width: '100%' }} />
-              </Form.Item>
-            </Col>
+            {essay ? (
+              (['part1', 'part2'] as const).map((name, i) => (
+                <Col span={6} key={name}>
+                  <Form.Item
+                    name={name}
+                    label={uiText("Оценка {0}", i + 1)}
+                    rules={[{ required: true, message: uiText("Введите оценку") }]}
+                  >
+                    <InputNumber min={1} max={10} precision={0} style={{ width: '100%' }} />
+                  </Form.Item>
+                </Col>
+              ))
+            ) : (
+              <Col span={12}>
+                <Form.Item
+                  name="value"
+                  label={uiText("Оценка")}
+                  rules={[{ required: true, message: uiText("Введите оценку") }]}
+                >
+                  <InputNumber min={1} max={10} style={{ width: '100%' }} />
+                </Form.Item>
+              </Col>
+            )}
             <Col span={12}>
               <Form.Item name="type" label={uiText("Тип")} rules={[{ required: true }]}>
                 <Select
-                  options={Object.entries(TYPE_LABELS).map(([v, l]) => ({
-                    value: v,
-                    label: l,
-                  }))}
+                  options={[
+                    ...Object.entries(TYPE_LABELS).map(([v, l]) => ({ value: v, label: l })),
+                    { value: ESSAY, label: uiText("Изложение") },
+                  ]}
                 />
               </Form.Item>
             </Col>
           </Row>
+          {essay && (
+            <div role="status" style={{ marginTop: -8, marginBottom: 16 }}>
+              {part1 && part2 ? (
+                <b style={{ fontSize: 16 }}>{essayFormula(part1, part2)}</b>
+              ) : (
+                <Text type="secondary">{uiText("Итог — среднее двух оценок, без округления.")}</Text>
+              )}
+            </div>
+          )}
           <Form.Item name="date" label={uiText("Дата")} rules={[{ required: true }]}>
             <DatePicker style={{ width: '100%' }} format="DD.MM.YYYY" />
           </Form.Item>

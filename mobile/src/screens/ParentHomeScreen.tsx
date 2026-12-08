@@ -17,6 +17,7 @@ import { CardTitle, ScreenHeading } from '../components/ui'
 import { colors, radius, shadow } from '../theme/colors'
 import { gradeTone } from '../lib/gradeStyle'
 import { gradeScaleMax } from '../lib/gradeMarks'
+import { formatGrade } from '../lib/essayGrade'
 import { hasFeature } from '../lib/features'
 import { useAuthStore } from '../store/authStore'
 import {
@@ -260,7 +261,7 @@ export default function ParentHomeScreen() {
                   </Text>
                   {grade ? (
                     <View style={[styles.gradeBox, { backgroundColor: tone.bg }]}>
-                      <Text style={[styles.gradeText, { color: tone.fg }]}>{grade.value}</Text>
+                      <Text style={[styles.gradeText, { color: tone.fg }]}>{formatGrade(grade.value)}</Text>
                     </View>
                   ) : now ? (
                     <View style={styles.nowBadge}>

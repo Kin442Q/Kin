@@ -102,6 +102,9 @@ function averageTenths(values: number[]): number | null {
 
 const fromTenths = (tenths: number | null) => (tenths === null ? null : tenths / 10)
 
+/** Балл целый или с половиной: за изложение бывает 6,5. */
+const isGradeStep = (value: number) => Number.isInteger(value * 2)
+
 const compareGrades = (
   a: { date: string; createdAt?: string },
   b: { date: string; createdAt?: string },
@@ -158,7 +161,7 @@ export function computeVerdictSignals(input: RulesInput): RulesResult {
     const list = byStudentSubject.get(key)
     if (list) list.push(grade)
     else byStudentSubject.set(key, [grade])
-    if (!Number.isInteger(grade.value) || grade.value < 1 || grade.value > t.scaleMax) {
+    if (!isGradeStep(grade.value) || grade.value < 1 || grade.value > t.scaleMax) {
       outOfScale.set(grade.studentId, (outOfScale.get(grade.studentId) ?? 0) + 1)
     }
     if (grade.date >= windowFrom) {
@@ -167,7 +170,7 @@ export function computeVerdictSignals(input: RulesInput): RulesResult {
     }
   }
   const validIn = (rows: GradeRow[] | undefined, from: string, to: string) =>
-    (rows ?? []).filter((g) => g.date >= from && g.date <= to && Number.isInteger(g.value) && g.value >= 1 && g.value <= t.scaleMax)
+    (rows ?? []).filter((g) => g.date >= from && g.date <= to && isGradeStep(g.value) && g.value >= 1 && g.value <= t.scaleMax)
   const anyIn = (rows: GradeRow[] | undefined, from: string, to: string) =>
     (rows ?? []).some((g) => g.date >= from && g.date <= to)
 

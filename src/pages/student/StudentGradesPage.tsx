@@ -9,6 +9,7 @@ import { studentApi, type StudentGrade, type StudentGrades } from '../../api/sch
 import TermGradesCard from '../../components/TermGradesCard'
 import AbsencesCard from '../../components/AbsencesCard'
 import { schoolYearStart } from '../../lib/schoolYear'
+import { essayCaption, formatGrade, isEssay } from '../../lib/essayGrade'
 import type { AttendanceDay } from '../../api/parentApi'
 import type { StudentTermReport } from '../../api/termGradesApi'
 
@@ -89,13 +90,18 @@ export default function StudentGradesPage() {
                   {
                     title: uiText("Предмет"),
                     key: 'subject',
-                    render: (_, g) => <Tag style={{ background: g.subject.color, color: '#fff', border: 'none' }}>{g.subject.name}</Tag>,
+                    render: (_, g) => (
+                      <>
+                        <Tag style={{ background: g.subject.color, color: '#fff', border: 'none' }}>{g.subject.name}</Tag>
+                        {isEssay(g) && <div style={{ fontSize: 12, color: SP.muted, marginTop: 4 }}>{essayCaption(g)}</div>}
+                      </>
+                    ),
                   },
                   {
                     title: uiText("Оценка"),
                     dataIndex: 'value',
                     width: 90,
-                    render: (v: number) => <Tag color={gradeColor(v)}>{v}</Tag>,
+                    render: (v: number) => <Tag color={gradeColor(v)}>{formatGrade(v)}</Tag>,
                   },
                   { title: uiText("Комментарий"), dataIndex: 'comment', render: (c: string | null) => c || '—' },
                 ]}

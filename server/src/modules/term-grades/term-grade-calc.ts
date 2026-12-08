@@ -50,7 +50,7 @@ export interface TermGradeView {
   calculated: CalculatedTermGrade
 }
 
-/** Округление «половина — вверх» на целых числах: без ошибок дробной арифметики. */
+/** Округление «половина — вверх» без ошибок дробной арифметики: баллы кратны 0,5, поэтому 2 * sum — целое. */
 export function roundHalfUp(sum: number, count: number): number {
   return Math.floor((2 * sum + count) / (2 * count))
 }
