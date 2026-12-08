@@ -72,6 +72,7 @@ describe('напоминания учителям поставить оценк�
     ['дневник класса', 'diaryEntry', 'authorId'],
     ['заметка об ученике', 'kidNote', 'authorId'],
     ['материал к уроку', 'lessonMaterial', 'authorId'],
+    ['«не был на уроке»', 'lessonAbsence', 'markedById'],
   ] as const
 
   beforeEach(() => {

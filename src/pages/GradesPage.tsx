@@ -104,7 +104,8 @@ const WD_SHORT = localizeCopy(['вс', 'пн', 'вт', 'ср', 'чт', 'пт', '
 
 // Отметки отсутствия в ячейке журнала (буква + цвет + подпись).
 const ABSENT_MARK: Record<string, { ch: string; color: string; label: string }> = localizeCopy({
-  ABSENT: { ch: 'н', color: '#D2615B', get label() { return uiText("Отсутствовал") } },
+  ABSENT: { ch: 'н', color: '#D2615B', get label() { return uiText("Не был весь день") } },
+  LESSON: { ch: 'н', color: '#D2615B', get label() { return uiText("Не был на уроке") } },
   SICK: { ch: 'б', color: '#FFB020', get label() { return uiText("Болел") } },
   VACATION: { ch: 'у', color: '#3B8FBF', get label() { return uiText("Уважительная причина") } },
 })
@@ -148,7 +149,8 @@ export default function GradesPage() {
   const [attendanceMap, setAttendanceMap] = useState<
     Record<string, Record<string, string>>
   >({})
-  // «Не был» учитель ставит прямо из журнала; это отметка посещаемости на весь день.
+  // «Не был» учитель ставит прямо из журнала: на урок (только этот предмет) или на весь день (посещаемость).
+  // Пропуск урока лежит в attendanceMap как LESSON:<предмет>, чтобы не показаться в другом предмете.
   const attendanceOn = useFeature('attendance')
   const canMarkAbsent = canGrade && attendanceOn
   // После своей отметки перечитываем посещаемость: ранний ответ не должен её затереть.
@@ -450,14 +452,21 @@ export default function GradesPage() {
     }
     let cancelled = false
     http
-      .get<{ studentId: string; date: string; status: string }[]>('/v1/attendance/absences', {
-        params: { groupId: activeGroupId, from: firstDate, to: lastDate },
+      .get<{ studentId: string; date: string; status: string; lesson?: boolean }[]>('/v1/attendance/absences', {
+        params: {
+          groupId: activeGroupId,
+          from: firstDate,
+          to: lastDate,
+          subjectId: activeSubjectId ?? undefined,
+        },
       })
       .then((r) => {
         if (cancelled) return
         const map: Record<string, Record<string, string>> = {}
         for (const row of r.data || []) {
-          ;(map[row.studentId] ||= {})[String(row.date).slice(0, 10)] = row.status
+          ;(map[row.studentId] ||= {})[String(row.date).slice(0, 10)] = row.lesson
+            ? `LESSON:${activeSubjectId}`
+            : row.status
         }
         setAttendanceMap(map)
       })
@@ -471,11 +480,13 @@ export default function GradesPage() {
       cancelled = true
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeGroupId, firstDate, lastDate, attendanceVersion])
+  }, [activeGroupId, activeSubjectId, firstDate, lastDate, attendanceVersion])
 
   const absentStatusOf = (studentId: string, date: string): string | null => {
     const s = attendanceMap[studentId]?.[date]
-    return s && s !== 'PRESENT' ? s : null
+    if (!s || s === 'PRESENT') return null
+    if (s.startsWith('LESSON:')) return s === `LESSON:${activeSubjectId}` ? 'LESSON' : null
+    return s
   }
 
   const addLessonDate = (d: string) => {
@@ -539,14 +550,31 @@ export default function GradesPage() {
     }
   }
 
-  const markAttendance = async (studentId: string, date: string, status: 'ABSENT' | 'PRESENT') => {
+  // scope: «весь день» пишется в посещаемость, «урок» — только в этот предмет.
+  const markAttendance = async (
+    studentId: string,
+    date: string,
+    scope: 'day' | 'lesson',
+    absent: boolean,
+  ) => {
     try {
       setMarking(true)
-      await http.post('/v1/attendance/mark', { studentId, date, status })
-      setAttendanceMap((prev) => ({ ...prev, [studentId]: { ...prev[studentId], [date]: status } }))
+      if (scope === 'lesson') {
+        await http.post('/v1/attendance/lesson', { studentId, subjectId: activeSubjectId, date, absent })
+      } else {
+        await http.post('/v1/attendance/mark', { studentId, date, status: absent ? 'ABSENT' : 'PRESENT' })
+      }
+      const shown = !absent ? 'PRESENT' : scope === 'lesson' ? `LESSON:${activeSubjectId}` : 'ABSENT'
+      setAttendanceMap((prev) => ({ ...prev, [studentId]: { ...prev[studentId], [date]: shown } }))
       addLessonDate(date)
       setAttendanceVersion((v) => v + 1)
-      message.success(status === 'ABSENT' ? uiText("Отмечено: не был") : uiText("Отметка убрана"))
+      message.success(
+        !absent
+          ? uiText("Отметка убрана")
+          : scope === 'lesson'
+            ? uiText("Отмечено: не был на уроке")
+            : uiText("Отмечено: не был весь день"),
+      )
       return true
     } catch (e: any) {
       message.error(e?.response?.data?.message || uiText("Не удалось отметить"))
@@ -567,14 +595,15 @@ export default function GradesPage() {
           ? uiText("За этот день уже есть оценка, поэтому «не был» поставить нельзя.")
           : null
 
-  const markAbsentFromModal = async () => {
+  const markAbsentFromModal = async (scope: 'day' | 'lesson') => {
     if (!editing || !modalDay || absentBlockReason) return
-    if (await markAttendance(editing.studentId, modalDay, 'ABSENT')) setEditing(null)
+    if (await markAttendance(editing.studentId, modalDay, scope, true)) setEditing(null)
   }
 
   const clearAbsentMark = async () => {
     if (!absentTarget) return
-    if (await markAttendance(absentTarget.studentId, absentTarget.date, 'PRESENT')) setAbsentTarget(null)
+    const scope = absentTarget.status === 'LESSON' ? 'lesson' : 'day'
+    if (await markAttendance(absentTarget.studentId, absentTarget.date, scope, false)) setAbsentTarget(null)
   }
 
   const removeGrade = async (g: GradeDto) => {
@@ -1166,15 +1195,26 @@ export default function GradesPage() {
         footer={(_, { OkBtn, CancelBtn }) => (
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'flex-end' }}>
             {canMarkAbsent && (
-              <Button
-                danger
-                onClick={markAbsentFromModal}
-                loading={marking}
-                disabled={!!absentBlockReason}
-                style={{ marginRight: 'auto' }}
-              >
-                {uiText("Не был («н»)")}
-              </Button>
+              // Своя строка: вчетвером кнопки в окно не помещаются
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, width: '100%' }}>
+                <Button
+                  danger
+                  onClick={() => markAbsentFromModal('lesson')}
+                  loading={marking}
+                  disabled={!!absentBlockReason}
+                >
+                  {uiText("Не был на уроке")}
+                </Button>
+                <Button
+                  danger
+                  type="text"
+                  onClick={() => markAbsentFromModal('day')}
+                  loading={marking}
+                  disabled={!!absentBlockReason}
+                >
+                  {uiText("Не был весь день")}
+                </Button>
+              </div>
             )}
             <CancelBtn />
             <OkBtn />
@@ -1237,8 +1277,8 @@ export default function GradesPage() {
           <Text type="secondary" style={{ fontSize: 12 }}>
             {absentBlockReason ??
               (modalDate?.isSame(dayjs(), 'day')
-                ? uiText("«Не был» ставится на весь день. Это сегодня, поэтому родитель получит уведомление.")
-                : uiText("«Не был» ставится на весь день: отметку увидят по всем предметам и родитель."))}
+                ? uiText("«На уроке» — только по этому предмету, «весь день» — по всем. Это сегодня, поэтому родитель получит уведомление.")
+                : uiText("«На уроке» — только по этому предмету, «весь день» — по всем. Родитель увидит отметку."))}
           </Text>
         )}
       </Modal>
@@ -1261,7 +1301,9 @@ export default function GradesPage() {
           <b>{absentTarget ? (ABSENT_MARK[absentTarget.status] ?? ABSENT_MARK.ABSENT).label : ''}</b>
         </p>
         <Text type="secondary">
-          {uiText("Если убрать отметку, ученик будет считаться присутствующим весь этот день. После этого можно поставить оценку.")}
+          {absentTarget?.status === 'LESSON'
+            ? uiText("Если убрать отметку, ученик будет считаться присутствующим на этом уроке. После этого можно поставить оценку.")
+            : uiText("Если убрать отметку, ученик будет считаться присутствующим весь этот день. После этого можно поставить оценку.")}
         </Text>
       </Modal>
     </div>

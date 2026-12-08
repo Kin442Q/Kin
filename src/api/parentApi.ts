@@ -10,6 +10,8 @@ import type { StudentTermReport } from './termGradesApi'
 export interface AttendanceDay {
   date: string
   status: 'PRESENT' | 'ABSENT' | 'SICK' | 'VACATION'
+  /** Название предмета — когда пропущен один урок, а не весь день. */
+  subject?: string
 }
 
 export interface ParentKid {
@@ -159,6 +161,11 @@ export const parentApi = {
   attendance: (kidId: string, from: string, to: string) =>
     http
       .get<AttendanceDay[]>(`/v1/parent/kids/${kidId}/attendance`, { params: { from, to } })
+      .then((r) => r.data),
+  /** Пропущенные уроки (сам день не пропущен). */
+  lessonAbsences: (kidId: string, from: string, to: string) =>
+    http
+      .get<AttendanceDay[]>(`/v1/parent/kids/${kidId}/lesson-absences`, { params: { from, to } })
       .then((r) => r.data),
   /** Итоги четвертей: поставил учитель или расчётные. */
   termGrades: (kidId: string) =>

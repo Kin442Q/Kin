@@ -11,6 +11,8 @@ export interface AbsenceNoticeJob {
   studentId: string
   /** День отметки, YYYY-MM-DD */
   date: string
+  /** Есть только у «не был на уроке»: какой предмет пропущен */
+  subjectId?: string
 }
 
 /**
@@ -34,7 +36,10 @@ export class AttendanceNoticeProcessor extends WorkerHost {
   }
 
   async process(job: Job<AbsenceNoticeJob>): Promise<'sent' | 'skipped'> {
-    return this.notifyAbsence(job.data.studentId, job.data.date)
+    const { studentId, date, subjectId } = job.data
+    return subjectId
+      ? this.notifyLessonAbsence(studentId, date, subjectId)
+      : this.notifyAbsence(studentId, date)
   }
 
   async notifyAbsence(studentId: string, day: string): Promise<'sent' | 'skipped'> {
@@ -45,19 +50,63 @@ export class AttendanceNoticeProcessor extends WorkerHost {
     if (!attendance || attendance.status !== 'ABSENT') return 'skipped'
 
     // Один раз в день: если родителям об этом дне уже сообщали (учитель переставил «Нет» после «Есть»), не повторяем.
-    const already = await this.prisma.notification.findFirst({
+    if (await this.alreadyTold({ kind: 'absence', studentId, date: day })) return 'skipped'
+
+    const [, m, d] = day.split('-')
+    return this.tellParents(
+      studentId,
+      'Отсутствие в школе',
+      (name) =>
+        `${name}: сегодня (${d}.${m}) отмечено отсутствие в школе. Если вы об этом не знали, свяжитесь с классным руководителем.`,
+      { kind: 'absence', studentId, date: day },
+    )
+  }
+
+  async notifyLessonAbsence(studentId: string, day: string, subjectId: string): Promise<'sent' | 'skipped'> {
+    const date = new Date(day)
+    const lesson = await this.prisma.lessonAbsence.findUnique({
+      where: { studentId_subjectId_date: { studentId, subjectId, date } },
+      select: { subject: { select: { name: true } } },
+    })
+    if (!lesson) return 'skipped'
+    // Отметили весь день — об этом сообщает уведомление о дне (или это уважительная причина)
+    const wholeDay = await this.prisma.attendance.findUnique({
+      where: { studentId_date: { studentId, date } },
+      select: { status: true },
+    })
+    if (wholeDay && wholeDay.status !== 'PRESENT') return 'skipped'
+
+    const data = { kind: 'lesson-absence', studentId, date: day, subjectId }
+    if (await this.alreadyTold(data)) return 'skipped'
+
+    const [, m, d] = day.split('-')
+    return this.tellParents(
+      studentId,
+      'Пропуск урока',
+      (name) =>
+        `${name}: сегодня (${d}.${m}) отмечено отсутствие на уроке «${lesson.subject.name}». Если вы об этом не знали, свяжитесь с классным руководителем.`,
+      data,
+    )
+  }
+
+  /** Было ли уже такое уведомление (все поля data совпадают) за последние двое суток. */
+  private async alreadyTold(data: Record<string, string>): Promise<boolean> {
+    const found = await this.prisma.notification.findFirst({
       where: {
         createdAt: { gte: new Date(Date.now() - 48 * 3600 * 1000) },
-        AND: [
-          { payload: { path: ['kind'], equals: 'absence' } },
-          { payload: { path: ['studentId'], equals: studentId } },
-          { payload: { path: ['date'], equals: day } },
-        ],
+        AND: Object.entries(data).map(([key, value]) => ({ payload: { path: [key], equals: value } })),
       },
       select: { id: true },
     })
-    if (already) return 'skipped'
+    return !!found
+  }
 
+  private async tellParents(
+    studentId: string,
+    title: string,
+    body: (name: string) => string,
+    data: Record<string, string>,
+  ): Promise<'sent' | 'skipped'> {
     const student = await this.prisma.student.findUnique({
       where: { id: studentId },
       select: {
@@ -71,15 +120,9 @@ export class AttendanceNoticeProcessor extends WorkerHost {
     })
     if (!student || student.status !== 'ACTIVE') return 'skipped'
 
-    const [y, m, d] = day.split('-')
-    const name = `${student.lastName} ${student.firstName}`.trim()
-    const text = `${name}: сегодня (${d}.${m}) отмечено отсутствие в школе. Если вы об этом не знали, свяжитесь с классным руководителем.`
+    const text = body(`${student.lastName} ${student.firstName}`.trim())
 
-    await this.push.sendToStudentParents(studentId, {
-      title: 'Отсутствие в школе',
-      body: text,
-      data: { kind: 'absence', studentId, date: `${y}-${m}-${d}` },
-    })
+    await this.push.sendToStudentParents(studentId, { title, body: text, data })
 
     // Место для SMS: пока провайдера нет, SmsService ничего не отправляет (см. sms.service.ts).
     const phones = [

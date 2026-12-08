@@ -2,7 +2,12 @@ import { Body, Controller, Get, Post, Query, UseGuards } from '@nestjs/common'
 import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger'
 
 import { AttendanceService } from './attendance.service'
-import { AbsencesQueryDto, MarkAttendanceDto, SummaryQueryDto } from './dto/attendance.dto'
+import {
+  AbsencesQueryDto,
+  MarkAttendanceDto,
+  MarkLessonAbsenceDto,
+  SummaryQueryDto,
+} from './dto/attendance.dto'
 import { Roles } from '../../common/decorators/roles.decorator'
 import { RolesGuard } from '../../common/guards/roles.guard'
 import { CurrentUser } from '../../common/decorators/current-user.decorator'
@@ -46,6 +51,12 @@ export class AttendanceController {
   @ApiOperation({ summary: 'Отметить присутствие/отсутствие (директору школы — 403)' })
   mark(@CurrentUser() user: AuthUser, @Body() dto: MarkAttendanceDto) {
     return this.service.mark(user, dto)
+  }
+
+  @Post('lesson')
+  @ApiOperation({ summary: '«Не был на уроке»: поставить или снять (директору школы — 403)' })
+  markLesson(@CurrentUser() user: AuthUser, @Body() dto: MarkLessonAbsenceDto) {
+    return this.service.markLesson(user, dto)
   }
 
   @Get('stats')

@@ -35,9 +35,11 @@ export default function StudentGradesPage() {
       .then(setTermReport)
       .catch(() => setTermReport(null))
     // Без раздела посещаемости — без пропусков.
-    studentApi
-      .absences(schoolYearStart())
-      .then(setAbsences)
+    Promise.all([
+      studentApi.absences(schoolYearStart()),
+      studentApi.lessonAbsences(schoolYearStart()).catch(() => []),
+    ])
+      .then(([days, lessons]) => setAbsences([...days, ...lessons]))
       .catch(() => setAbsences(null))
   }, [message])
 

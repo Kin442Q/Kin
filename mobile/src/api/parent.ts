@@ -1,5 +1,5 @@
 import { http } from './http'
-import type { AttendanceDto, AttendanceStatus } from './attendance'
+import type { AttendanceDay, AttendanceDto, AttendanceStatus } from './attendance'
 import type { StudentTermReport } from './termGrades'
 
 export interface KidDto {
@@ -116,6 +116,13 @@ export const parentApi = {
   attendance: (kidId: string, from: string, to: string) =>
     http
       .get<AttendanceDto[]>(`/v1/parent/kids/${kidId}/attendance`, {
+        params: { from, to },
+      })
+      .then((r) => r.data),
+  /** Пропущенные уроки (сам день не пропущен). */
+  lessonAbsences: (kidId: string, from: string, to: string) =>
+    http
+      .get<AttendanceDay[]>(`/v1/parent/kids/${kidId}/lesson-absences`, {
         params: { from, to },
       })
       .then((r) => r.data),

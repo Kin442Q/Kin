@@ -178,7 +178,7 @@ export class GradeReminderService {
     const who = { in: ids }
     const fresh = { gte: since }
 
-    const [grades, attendance, homework, checks, termGrades, diary, kidNotes, materials] = await Promise.all([
+    const [grades, attendance, homework, checks, termGrades, diary, kidNotes, materials, lessons] = await Promise.all([
       this.prisma.grade.findMany({
         where: { authorId: who, createdAt: fresh },
         select: { authorId: true },
@@ -219,12 +219,17 @@ export class GradeReminderService {
         select: { authorId: true },
         distinct: ['authorId'],
       }),
+      this.prisma.lessonAbsence.findMany({
+        where: { markedById: who, createdAt: fresh },
+        select: { markedById: true },
+        distinct: ['markedById'],
+      }),
     ])
 
     return new Set(
       [
         ...[...grades, ...homework, ...diary, ...kidNotes, ...materials].map((r) => r.authorId),
-        ...[...attendance, ...checks].map((r) => r.markedById),
+        ...[...attendance, ...checks, ...lessons].map((r) => r.markedById),
         ...termGrades.map((r) => r.setById),
       ].filter((id): id is string => !!id),
     )

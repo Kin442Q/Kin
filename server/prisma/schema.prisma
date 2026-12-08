@@ -608,6 +608,7 @@ model Group {
   conversations        Conversation[]
   lessonMaterials      LessonMaterial[]
   parentVerdicts       ParentVerdict[]
+  lessonAbsences       LessonAbsence[]
 
   @@index([isActive])
   @@index([kindergartenId])
@@ -665,6 +666,7 @@ model Student {
   quizAttempts  QuizAttempt[]
   gameScores    GameScore[]
   parentVerdicts ParentVerdict[]
+  lessonAbsences LessonAbsence[]
 
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
@@ -725,6 +727,26 @@ model Attendance {
   @@unique([studentId, date])
   @@index([groupId, date])
   @@index([date])
+}
+
+/// «Не был на уроке»: пропуск одного урока (предмета) за день. «Не был весь день» — это Attendance.
+/// Отдельной таблицей, а не строкой Attendance: посещаемость школы, отчёты и старые приложения
+/// считают любую отметку Attendance отметкой за весь день.
+model LessonAbsence {
+  id         String   @id @default(cuid())
+  studentId  String
+  subjectId  String
+  groupId    String
+  date       DateTime @db.Date
+  markedById String?
+  createdAt  DateTime @default(now())
+
+  student    Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  subject    Subject  @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  group      Group    @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, subjectId, date])
+  @@index([groupId, subjectId, date])
 }
 
 // ---------------------------------------------------------------------------
@@ -1007,6 +1029,7 @@ model Subject {
   lessonMaterials LessonMaterial[]
   /// Учителя, которым открыт этот предмет.
   teachers        User[]   @relation("TeacherSubjects")
+  lessonAbsences  LessonAbsence[]
 
   @@unique([kindergartenId, name])
   @@index([kindergartenId])

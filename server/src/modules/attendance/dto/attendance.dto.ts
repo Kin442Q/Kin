@@ -1,6 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger'
 import { AttendanceStatus } from '@prisma/client'
-import { IsDateString, IsEnum, IsOptional, IsString } from 'class-validator'
+import { IsBoolean, IsDateString, IsEnum, IsOptional, IsString } from 'class-validator'
 
 export class MarkAttendanceDto {
   @ApiProperty()
@@ -19,6 +19,25 @@ export class MarkAttendanceDto {
   @IsOptional()
   @IsString()
   note?: string
+}
+
+/** «Не был на уроке» (absent = true) или снять эту отметку. */
+export class MarkLessonAbsenceDto {
+  @ApiProperty()
+  @IsString()
+  studentId!: string
+
+  @ApiProperty()
+  @IsString()
+  subjectId!: string
+
+  @ApiProperty({ description: 'YYYY-MM-DD' })
+  @IsDateString()
+  date!: string
+
+  @ApiProperty()
+  @IsBoolean()
+  absent!: boolean
 }
 
 /** Сводка посещаемости за период — для главной директора и страниц классов. */
@@ -50,4 +69,9 @@ export class AbsencesQueryDto {
   @ApiProperty({ description: 'YYYY-MM-DD' })
   @IsDateString()
   to!: string
+
+  @ApiProperty({ required: false, description: 'Добавить пропуски уроков этого предмета' })
+  @IsOptional()
+  @IsString()
+  subjectId?: string
 }

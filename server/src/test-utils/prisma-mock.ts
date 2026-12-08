@@ -90,6 +90,7 @@ export function createPrismaMock() {
     viewerScope: model(),
     storedFile: model(),
     lessonMaterial: model(),
+    lessonAbsence: model(),
     examTrack: model(),
     quiz: model(),
     quizQuestion: model(),

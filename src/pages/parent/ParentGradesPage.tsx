@@ -87,13 +87,14 @@ export default function ParentGradesPage() {
       parentApi.termGrades(activeKidId).catch(() => null),
       // То же с посещаемостью: без раздела — без пропусков.
       parentApi.attendance(activeKidId, schoolYearStart(), dayjs().format('YYYY-MM-DD')).catch(() => null),
+      parentApi.lessonAbsences(activeKidId, schoolYearStart(), dayjs().format('YYYY-MM-DD')).catch(() => []),
     ])
-      .then(([g, s, h, t, a]) => {
+      .then(([g, s, h, t, a, lessons]) => {
         setGrades(g)
         setStats(s)
         setHomework(h)
         setTermReport(t)
-        setAttendance(a)
+        setAttendance(a && [...a, ...lessons])
       })
       .catch((e) =>
         message.error(e?.response?.data?.message || uiText("Ошибка")),

@@ -31,6 +31,8 @@ TERM.endDate = day(10)
 
 /** Отметки «на сервере»: ученик|дата → статус. */
 let marks: Record<string, string>
+/** Пропуски уроков «на сервере»: ученик|дата|предмет. */
+let lessonMarks: Set<string>
 /** Сервер не отвечает на запрос пропусков (например, лимит запросов). */
 let absencesFail = false
 
@@ -65,19 +67,31 @@ const cell = (container: HTMLElement, row: number, date: string) =>
   container.querySelectorAll('table.gj tbody tr')[row]?.querySelector(`td[data-date="${date}"]`) as HTMLElement
 
 const dialog = () => screen.getByRole('dialog')
-const absentButton = () => within(dialog()).queryByRole('button', { name: /Не был \(«н»\)/ })
+const lessonButton = () => within(dialog()).queryByRole('button', { name: /Не был на уроке/ })
+const dayButton = () => within(dialog()).queryByRole('button', { name: /Не был весь день/ })
 
 describe('Журнал оценок: «не был»', { timeout: 30_000 }, () => {
   beforeEach(() => {
     marks = { [`c2|${PAST}`]: 'ABSENT' }
-    http.post.mockReset().mockImplementation((async (url: string, body: { studentId: string; date: string; status: string }) => {
+    lessonMarks = new Set()
+    http.post.mockReset().mockImplementation((async (
+      url: string,
+      body: { studentId: string; date: string; status: string; subjectId: string; absent: boolean },
+    ) => {
       if (url === '/v1/attendance/mark') marks[`${body.studentId}|${body.date}`] = body.status
+      if (url === '/v1/attendance/lesson') {
+        const key = `${body.studentId}|${body.date}|${body.subjectId}`
+        if (body.absent) lessonMarks.add(key)
+        else lessonMarks.delete(key)
+      }
       return { data: {} }
     }) as never)
     http.get.mockReset()
     absencesFail = false
-    http.get.mockImplementation(async (url: string, config?: { params: { from?: string; to?: string } }) => {
-      if (url === '/v1/subjects') return { data: [{ id: 's1', name: 'Алгебра', color: '#3B8FBF' }] }
+    http.get.mockImplementation(async (url: string, config?: { params: { from?: string; to?: string; subjectId?: string } }) => {
+      if (url === '/v1/subjects') {
+        return { data: [{ id: 's1', name: 'Алгебра', color: '#3B8FBF' }, { id: 's2', name: 'Физика', color: '#3B8FBF' }] }
+      }
       // Оценки в трёх датах дают три колонки; у c1 за PAST оценки нет.
       if (url === '/v1/grades') {
         return {
@@ -91,11 +105,15 @@ describe('Журнал оценок: «не был»', { timeout: 30_000 }, () =
       // Пропуски за период одним запросом: всё, кроме «присутствует».
       if (url === '/v1/attendance/absences') {
         if (absencesFail) throw new Error('429')
-        const { from = '', to = '' } = config?.params ?? {}
+        const { from = '', to = '', subjectId } = config?.params ?? {}
+        const at = (key: string) => ({ studentId: key.split('|')[0], date: `${key.split('|')[1]}T00:00:00.000Z` })
         return {
-          data: Object.entries(marks)
-            .map(([key, status]) => ({ studentId: key.split('|')[0], date: `${key.split('|')[1]}T00:00:00.000Z`, status }))
-            .filter((m) => m.status !== 'PRESENT' && m.date.slice(0, 10) >= from && m.date.slice(0, 10) <= to),
+          data: [
+            ...Object.entries(marks).map(([key, status]) => ({ ...at(key), status })),
+            ...[...lessonMarks]
+              .filter((key) => key.split('|')[2] === subjectId)
+              .map((key) => ({ ...at(key), status: 'ABSENT', lesson: true })),
+          ].filter((m) => m.status !== 'PRESENT' && m.date.slice(0, 10) >= from && m.date.slice(0, 10) <= to),
         }
       }
       return { data: [] }
@@ -111,11 +129,54 @@ describe('Журнал оценок: «не был»', { timeout: 30_000 }, () =
     })
   })
 
-  it('учитель ставит «не был» из клетки прошедшего урока — в клетке появляется «н»', async () => {
+  it('«не был на уроке» — «н» только в этом предмете, посещаемость дня не пишется', async () => {
     const { container } = await openJournal()
     fireEvent.click(cell(container, 0, PAST))
 
-    fireEvent.click(absentButton() as HTMLElement)
+    fireEvent.click(lessonButton() as HTMLElement)
+
+    await waitFor(() =>
+      expect(http.post).toHaveBeenCalledWith('/v1/attendance/lesson', {
+        studentId: 'c1',
+        subjectId: 's1',
+        date: PAST,
+        absent: true,
+      }),
+    )
+    await waitFor(() => expect(cell(container, 0, PAST).querySelector('.gj-absent')?.textContent).toBe('н'))
+    expect(http.post).toHaveBeenCalledTimes(1)
+
+    // другой предмет: пропуска урока там нет, а пропуск всего дня есть
+    await pickOption(container, 1, 'Физика')
+    await waitFor(() => expect(cell(container, 0, PAST).querySelector('.gj-absent')).toBeNull())
+    await waitFor(() => expect(cell(container, 1, PAST).querySelector('.gj-absent')).not.toBeNull())
+  })
+
+  it('пропуск урока снимается как пропуск урока', async () => {
+    lessonMarks.add(`c1|${PAST}|s1`)
+    const { container } = await openJournal()
+    await waitFor(() => expect(cell(container, 0, PAST).querySelector('.gj-absent')).not.toBeNull())
+
+    fireEvent.click(cell(container, 0, PAST))
+    expect(within(dialog()).getByText('Не был на уроке')).toBeInTheDocument()
+    fireEvent.click(within(dialog()).getByRole('button', { name: /Убрать отметку/ }))
+
+    await waitFor(() =>
+      expect(http.post).toHaveBeenCalledWith('/v1/attendance/lesson', {
+        studentId: 'c1',
+        subjectId: 's1',
+        date: PAST,
+        absent: false,
+      }),
+    )
+    await waitFor(() => expect(cell(container, 0, PAST).querySelector('.gj-absent')).toBeNull())
+  })
+
+  it('«не был весь день» из клетки прошедшего урока — отметка посещаемости, в клетке «н»', async () => {
+    const { container } = await openJournal()
+    fireEvent.click(cell(container, 0, PAST))
+
+    fireEvent.click(dayButton() as HTMLElement)
 
     await waitFor(() =>
       expect(http.post).toHaveBeenCalledWith('/v1/attendance/mark', { studentId: 'c1', date: PAST, status: 'ABSENT' }),
@@ -130,7 +191,7 @@ describe('Журнал оценок: «не был»', { timeout: 30_000 }, () =
     await waitFor(() => expect(cell(container, 1, PAST).querySelector('.gj-absent')).not.toBeNull())
 
     fireEvent.click(cell(container, 1, PAST))
-    expect(within(dialog()).getByText('Отсутствовал')).toBeInTheDocument()
+    expect(within(dialog()).getByText('Не был весь день')).toBeInTheDocument()
     expect(http.post).not.toHaveBeenCalled()
     fireEvent.click(within(dialog()).getByRole('button', { name: /Убрать отметку/ }))
 
@@ -147,7 +208,7 @@ describe('Журнал оценок: «не был»', { timeout: 30_000 }, () =
     const calls = http.get.mock.calls.filter(([url]) => String(url).startsWith('/v1/attendance'))
     expect(calls).toHaveLength(1)
     expect(calls[0][0]).toBe('/v1/attendance/absences')
-    expect(calls[0][1]).toEqual({ params: { groupId: 'g1', from: PAST, to: FUTURE } })
+    expect(calls[0][1]).toEqual({ params: { groupId: 'g1', from: PAST, to: FUTURE, subjectId: 's1' } })
   })
 
   it('отметки не загрузились (ошибка сервера) — «н» не пропадают, учитель видит предупреждение', async () => {
@@ -156,7 +217,7 @@ describe('Журнал оценок: «не был»', { timeout: 30_000 }, () =
 
     absencesFail = true
     fireEvent.click(cell(container, 0, PAST))
-    fireEvent.click(absentButton() as HTMLElement)
+    fireEvent.click(dayButton() as HTMLElement)
     await waitFor(() =>
       expect(http.post).toHaveBeenCalledWith('/v1/attendance/mark', { studentId: 'c1', date: PAST, status: 'ABSENT' }),
     )
@@ -170,7 +231,8 @@ describe('Журнал оценок: «не был»', { timeout: 30_000 }, () =
     const { container } = await openJournal()
     fireEvent.click(cell(container, 0, FUTURE))
 
-    await waitFor(() => expect(absentButton()).toBeDisabled())
+    await waitFor(() => expect(dayButton()).toBeDisabled())
+    expect(lessonButton()).toBeDisabled()
     expect(within(dialog()).getByText('«Не был» нельзя поставить на будущий день.')).toBeInTheDocument()
   })
 
@@ -178,11 +240,12 @@ describe('Журнал оценок: «не был»', { timeout: 30_000 }, () =
     const { container } = await openJournal()
     // «+» у ученика c1 в день, где у него стоит оценка: окно открывается из соседней клетки и дата та же
     fireEvent.click(cell(container, 0, PAST))
-    await waitFor(() => expect(absentButton()).toBeEnabled())
+    await waitFor(() => expect(lessonButton()).toBeEnabled())
     fireEvent.click(within(dialog()).getByRole('button', { name: /Отмена/ }))
 
     fireEvent.click(cell(container, 0, GRADED))
-    await waitFor(() => expect(absentButton()).toBeDisabled())
+    await waitFor(() => expect(lessonButton()).toBeDisabled())
+    expect(dayButton()).toBeDisabled()
     expect(within(dialog()).getByText(/уже есть оценка/)).toBeInTheDocument()
   })
 
@@ -205,6 +268,7 @@ describe('Журнал оценок: «не был»', { timeout: 30_000 }, () =
     fireEvent.click(cell(container, 0, PAST))
 
     expect(within(dialog()).getByRole('button', { name: /Поставить/ })).toBeInTheDocument()
-    expect(absentButton()).not.toBeInTheDocument()
+    expect(lessonButton()).not.toBeInTheDocument()
+    expect(dayButton()).not.toBeInTheDocument()
   })
 })

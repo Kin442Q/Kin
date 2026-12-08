@@ -385,4 +385,100 @@ describe('AttendanceService', () => {
       })
     })
   })
+
+  describe('«не был на уроке»', () => {
+    const today = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Dushanbe',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(new Date())
+    const dto = { studentId: 's1', subjectId: 'math', date: '2026-12-08', absent: true }
+    const mark = { studentId: 's1', subjectId: 'math', date: new Date('2026-12-08') }
+
+    beforeEach(() => {
+      prisma.student.findUnique.mockResolvedValue({ id: 's1', groupId: 'g1', kindergartenId: 'k1' })
+      prisma.subject.findUnique.mockResolvedValue({ kindergartenId: 'k1' })
+      prisma.subject.findFirst.mockResolvedValue({ id: 'math' })
+    })
+
+    it('пишется отдельно: отметка всего дня не трогается', async () => {
+      await service.markLesson(teacherK1, dto)
+
+      expect(prisma.lessonAbsence.upsert).toHaveBeenCalledWith({
+        where: { studentId_subjectId_date: mark },
+        create: { ...mark, groupId: 'g1', markedById: 't' },
+        update: { markedById: 't' },
+      })
+      expect(prisma.attendance.upsert).not.toHaveBeenCalled()
+    })
+
+    it('снять отметку — удаляется только этот урок', async () => {
+      await service.markLesson(teacherK1, { ...dto, absent: false })
+      expect(prisma.lessonAbsence.deleteMany).toHaveBeenCalledWith({ where: mark })
+      expect(prisma.lessonAbsence.upsert).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['предмет учителю не выдан', () => prisma.subject.findFirst.mockResolvedValue(null)],
+      ['предмет другой школы', () => prisma.subject.findUnique.mockResolvedValue({ kindergartenId: 'k2' })],
+      ['ученик чужого класса', () => prisma.student.findUnique.mockResolvedValue({ id: 's1', groupId: 'g9', kindergartenId: 'k1' })],
+    ])('%s — 403, ничего не пишется', async (_name, arrange) => {
+      arrange()
+      await expect(service.markLesson(teacherK1, dto)).rejects.toThrow(ForbiddenException)
+      expect(prisma.lessonAbsence.upsert).not.toHaveBeenCalled()
+    })
+
+    it('директор только смотрит', async () => {
+      await expect(service.markLesson({ ...adminK1, role: 'SUPER_ADMIN' }, dto)).rejects.toThrow(ForbiddenException)
+      expect(prisma.lessonAbsence.upsert).not.toHaveBeenCalled()
+    })
+
+    it('сегодня — уведомление с названием урока в задании, за прошлый день — нет', async () => {
+      await service.markLesson(teacherK1, { ...dto, date: '2020-01-10' })
+      expect(noticeQ.add).not.toHaveBeenCalled()
+
+      await service.markLesson(teacherK1, { ...dto, date: today })
+      expect(noticeQ.add).toHaveBeenCalledWith(
+        'absence',
+        { studentId: 's1', date: today, subjectId: 'math' },
+        expect.objectContaining({ jobId: `lesson-absence-s1-math-${today}` }),
+      )
+    })
+
+    describe('в журнале предмета', () => {
+      const period = { groupId: 'g1', from: '2026-12-01', to: '2026-12-31' }
+      const day = (d: string) => new Date(d)
+
+      beforeEach(() => {
+        prisma.group.findUnique.mockResolvedValue({ id: 'g1', kindergartenId: 'k1' })
+        prisma.attendance.findMany.mockResolvedValue([{ studentId: 's1', date: day('2026-12-02'), status: 'SICK' }])
+        prisma.lessonAbsence.findMany.mockResolvedValue([
+          { studentId: 's1', date: day('2026-12-02') },
+          { studentId: 's2', date: day('2026-12-03') },
+        ])
+      })
+
+      it('без предмета ответ прежний: старое приложение не увидит пропуск урока', async () => {
+        expect(await service.listAbsences(teacherK1, period)).toHaveLength(1)
+        expect(prisma.lessonAbsence.findMany).not.toHaveBeenCalled()
+      })
+
+      it('с предметом добавляются уроки; отметка всего дня главнее', async () => {
+        expect(await service.listAbsences(teacherK1, { ...period, subjectId: 'math' })).toEqual([
+          { studentId: 's1', date: day('2026-12-02'), status: 'SICK' },
+          { studentId: 's2', date: day('2026-12-03'), status: 'ABSENT', lesson: true },
+        ])
+        expect(prisma.lessonAbsence.findMany).toHaveBeenCalledWith(
+          expect.objectContaining({ where: expect.objectContaining({ groupId: 'g1', subjectId: 'math' }) }),
+        )
+      })
+
+      it('чужой предмет учителю не показываем', async () => {
+        prisma.subject.findFirst.mockResolvedValue(null)
+        expect(await service.listAbsences(teacherK1, { ...period, subjectId: 'math' })).toHaveLength(1)
+        expect(prisma.lessonAbsence.findMany).not.toHaveBeenCalled()
+      })
+    })
+  })
 })

@@ -48,6 +48,13 @@ import {
   type TermDto,
 } from '../api/school'
 
+/** Что стоит в клетке пропуска: отметка за день или «не был на уроке» этого предмета. */
+type JournalStatus = AttendanceStatus | 'LESSON'
+
+/** Подпись для учителя: пропуск дня и пропуск урока должны отличаться. */
+const absenceLabel = (status: JournalStatus) =>
+  status === 'ABSENT' ? uiText('Не был весь день') : absenceMark(status).label
+
 const TYPE_LABELS: Record<GradeType, string> = localizeCopy({
   CLASSWORK: 'Урок',
   HOMEWORK: 'ДЗ',
@@ -103,10 +110,11 @@ export default function TeacherGradesScreen() {
   const termRequest = useRef(0)
   const [termStudent, setTermStudent] = useState<StudentDto | null>(null)
 
-  // Пропуски класса за показанный период: «ученик|YYYY-MM-DD» → статус. Это отметки посещаемости на весь день.
+  // Пропуски класса за показанный период: отметки на весь день и «не был на уроке» выбранного предмета.
   const user = useAuthStore((s) => s.user)
   const attendanceOn = hasFeature(user, 'attendance')
-  const [absences, setAbsences] = useState<Record<string, AttendanceStatus>>({})
+  // «ученик|день» → отметка дня или LESSON:<предмет>, чтобы пропуск урока не показался в другом предмете
+  const [absences, setAbsences] = useState<Record<string, string>>({})
   const absenceRequest = useRef(0)
 
   // Расписание выбранного класса: оценку и «не был» можно поставить только в день урока
@@ -266,14 +274,21 @@ export default function TeacherGradesScreen() {
     // Отвечает только последний запрос: старый ответ не должен затереть свежую отметку
     const request = ++absenceRequest.current
     try {
-      const list = await attendanceApi.absences(groupId, range.from, range.to)
+      const list = await attendanceApi.absences(groupId, range.from, range.to, activeSubjectId ?? undefined)
       if (request !== absenceRequest.current) return
-      setAbsences(Object.fromEntries(list.map((a) => [`${a.studentId}|${a.date.slice(0, 10)}`, a.status])))
+      setAbsences(
+        Object.fromEntries(
+          list.map((a) => [
+            `${a.studentId}|${a.date.slice(0, 10)}`,
+            a.lesson ? `LESSON:${activeSubjectId}` : a.status,
+          ]),
+        ),
+      )
     } catch (e) {
       if (request !== absenceRequest.current) return
       notifyError(e, { retry: () => void reloadAbsences() })
     }
-  }, [attendanceOn, groupId, range.from, range.to])
+  }, [attendanceOn, groupId, activeSubjectId, range.from, range.to])
 
   useEffect(() => {
     void reloadAbsences()
@@ -313,16 +328,25 @@ export default function TeacherGradesScreen() {
     return map
   }, [grades, uiLanguage()])
 
+  const shownAbsences = useMemo(() => {
+    const map: Record<string, JournalStatus> = {}
+    for (const [key, value] of Object.entries(absences)) {
+      if (!value.startsWith('LESSON:')) map[key] = value as AttendanceStatus
+      else if (value === `LESSON:${activeSubjectId}`) map[key] = 'LESSON'
+    }
+    return map
+  }, [absences, activeSubjectId])
+
   const absencesByStudent = useMemo(() => {
-    const map: Record<string, Array<{ day: string; status: AttendanceStatus }>> = {}
-    for (const [key, status] of Object.entries(absences).sort(([a], [b]) => a.localeCompare(b))) {
+    const map: Record<string, Array<{ day: string; status: JournalStatus }>> = {}
+    for (const [key, status] of Object.entries(shownAbsences).sort(([a], [b]) => a.localeCompare(b))) {
       const [studentId, day] = key.split('|')
       ;(map[studentId] ||= []).push({ day, status })
     }
     return map
-  }, [absences, uiLanguage()])
+  }, [shownAbsences, uiLanguage()])
 
-  const statusOn = (studentId: string, day: string): AttendanceStatus | undefined => absences[`${studentId}|${day}`]
+  const statusOn = (studentId: string, day: string): JournalStatus | undefined => shownAbsences[`${studentId}|${day}`]
   const hasGradeOn = (studentId: string, day: string) =>
     (gradesByStudent[studentId] ?? []).some((g) => g.date.slice(0, 10) === day)
 
@@ -434,14 +458,19 @@ export default function TeacherGradesScreen() {
     }
   }
 
-  /** «Не был» (ABSENT) или снять пропуск (PRESENT). Отметка действует на весь день. */
-  const markAttendance = async (studentId: string, day: string, status: 'ABSENT' | 'PRESENT') => {
+  /** «Не был» на урок (только этот предмет) или на весь день (посещаемость) — и снятие отметки. */
+  const markAttendance = async (studentId: string, day: string, scope: 'day' | 'lesson', absent: boolean) => {
+    if (scope === 'lesson' && !activeSubjectId) return false
     setSaving(true)
     try {
-      await attendanceApi.mark({ studentId, date: day, status })
+      if (scope === 'lesson') {
+        await attendanceApi.markLesson({ studentId, subjectId: activeSubjectId!, date: day, absent })
+      } else {
+        await attendanceApi.mark({ studentId, date: day, status: absent ? 'ABSENT' : 'PRESENT' })
+      }
       setAbsences((prev) => {
         const next = { ...prev }
-        if (status === 'ABSENT') next[`${studentId}|${day}`] = status
+        if (absent) next[`${studentId}|${day}`] = scope === 'lesson' ? `LESSON:${activeSubjectId}` : 'ABSENT'
         else delete next[`${studentId}|${day}`]
         return next
       })
@@ -467,23 +496,37 @@ export default function TeacherGradesScreen() {
   }
 
   /** «Не был сегодня» с клавиатуры внизу. */
-  const padAbsent = async () => {
+  const padAbsent = async (scope: 'day' | 'lesson') => {
     if (!selectedId || !ready) return
     if (scheduleLoading || dayStatus(today, rules) !== 'ok') return
     if (hasGradeOn(selectedId, today)) {
       Alert.alert(uiText("Не был"), uiText("За этот день уже есть оценка, поэтому «не был» поставить нельзя."))
       return
     }
-    if (await markAttendance(selectedId, today, 'ABSENT')) selectNext(selectedId)
+    if (await markAttendance(selectedId, today, scope, true)) selectNext(selectedId)
   }
 
-  const confirmClearAbsence = (student: StudentDto, day: string, status: AttendanceStatus) => {
+  const removeAbsence = (studentId: string, day: string, status: JournalStatus) =>
+    markAttendance(studentId, day, status === 'LESSON' ? 'lesson' : 'day', false)
+
+  /** «Не был» из окна оценки — за выбранный в нём день. */
+  const absentFromModal = async (scope: 'day' | 'lesson') => {
+    if (!editingStudent || !(await markAttendance(editingStudent.id, date, scope, true))) return
+    setEditingStudent(null)
+    noticeOutOfRange(date)
+  }
+
+  const confirmClearAbsence = (student: StudentDto, day: string, status: JournalStatus) => {
     Alert.alert(
       `${student.firstName} ${student.lastName} · ${dayjs(day).format('D MMM')}`,
-      `${absenceMark(status).label}. ${uiText("Если убрать отметку, ученик будет считаться присутствующим весь этот день. После этого можно поставить оценку.")}`,
+      `${absenceLabel(status)}. ${
+        status === 'LESSON'
+          ? uiText("Если убрать отметку, ученик будет считаться присутствующим на этом уроке. После этого можно поставить оценку.")
+          : uiText("Если убрать отметку, ученик будет считаться присутствующим весь этот день. После этого можно поставить оценку.")
+      }`,
       [
         { text: uiText("Отмена"), style: 'cancel' },
-        { text: uiText("Убрать отметку"), onPress: () => void markAttendance(student.id, day, 'PRESENT') },
+        { text: uiText("Убрать отметку"), onPress: () => void removeAbsence(student.id, day, status) },
       ],
     )
   }
@@ -698,7 +741,7 @@ export default function TeacherGradesScreen() {
           const fullName = `${item.firstName} ${item.lastName}`.trim()
           const marks = dayMarks(gradesByStudent[item.id] ?? [], absencesByStudent[item.id] ?? [])
           const opened = openedId === item.id
-          const pressMark = (mark: DayMark<GradeDto, AttendanceStatus>) => {
+          const pressMark = (mark: DayMark<GradeDto, JournalStatus>) => {
             if (mark.grade) removeGrade(mark.grade)
             else if (mark.status) confirmClearAbsence(item, mark.day, mark.status)
           }
@@ -907,12 +950,17 @@ export default function TeacherGradesScreen() {
                   if (s) confirmClearAbsence(s, today, padStatus)
                 }}
               >
-                {uiText("{0} сегодня · убрать отметку", absenceMark(padStatus).label)}
+                {uiText("{0} · убрать отметку", absenceLabel(padStatus))}
               </Btn>
             ) : (
-              <Btn block size="sm" variant="secondary" disabled={padOff} onPress={() => void padAbsent()}>
-                {uiText("Не был сегодня («н»)")}
-              </Btn>
+              <View style={styles.absentRow}>
+                <Btn size="sm" variant="secondary" style={styles.absentBtn} disabled={padOff} onPress={() => void padAbsent('lesson')}>
+                  {uiText("Не был на уроке")}
+                </Btn>
+                <Btn size="sm" variant="secondary" style={styles.absentBtn} disabled={padOff} onPress={() => void padAbsent('day')}>
+                  {uiText("Не был весь день")}
+                </Btn>
+              </View>
             ))}
           <Pressable
             onPress={() => {
@@ -1093,28 +1141,34 @@ export default function TeacherGradesScreen() {
                 block
                 variant="secondary"
                 disabled={saving}
-                onPress={() => void markAttendance(editingStudent.id, date, 'PRESENT')}
+                onPress={() => void removeAbsence(editingStudent.id, date, modalStatus)}
               >
-                {uiText("{0} · убрать отметку", absenceMark(modalStatus).label)}
+                {uiText("{0} · убрать отметку", absenceLabel(modalStatus))}
               </Btn>
             ) : (
-              <Btn
-                block
-                variant="danger"
-                disabled={saving || dateOff || !!modalAbsentBlock}
-                onPress={async () => {
-                  if (!(await markAttendance(editingStudent.id, date, 'ABSENT'))) return
-                  setEditingStudent(null)
-                  noticeOutOfRange(date)
-                }}
-              >
-                {uiText("Не был в этот день («н»)")}
-              </Btn>
+              <>
+                <Btn
+                  block
+                  variant="danger"
+                  disabled={saving || dateOff || !!modalAbsentBlock}
+                  onPress={() => void absentFromModal('lesson')}
+                >
+                  {uiText("Не был на уроке")}
+                </Btn>
+                <Btn
+                  block
+                  variant="secondary"
+                  disabled={saving || dateOff || !!modalAbsentBlock}
+                  onPress={() => void absentFromModal('day')}
+                >
+                  {uiText("Не был весь день")}
+                </Btn>
+              </>
             )}
             <Text style={styles.gradePadLabel}>
               {modalStatus
                 ? uiText("Пока ученик отмечен отсутствующим, оценку поставить нельзя.")
-                : (modalAbsentBlock ?? uiText("«Не был» ставится на весь день: отметку увидят по всем предметам и родитель."))}
+                : (modalAbsentBlock ?? uiText("«На уроке» — только по этому предмету, «весь день» — по всем. Родитель увидит отметку."))}
             </Text>
           </View>
         )}
@@ -1135,7 +1189,7 @@ function MarkChip({
   caption,
   onPress,
 }: {
-  mark: DayMark<GradeDto, AttendanceStatus>
+  mark: DayMark<GradeDto, JournalStatus>
   caption?: string
   onPress: () => void
 }) {
@@ -1362,6 +1416,8 @@ const styles = themedStyles(() => ({
     ...shadow.md,
   },
   keypadHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  absentRow: { flexDirection: 'row', gap: 8 },
+  absentBtn: { flex: 1 },
   keypadFor: { fontSize: 13, fontWeight: '600', color: colors.textMid },
   keypadName: { color: colors.text, fontWeight: '800' },
   keys: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },

@@ -48,16 +48,17 @@ export default function StudentGradesScreen() {
 
   const load = useCallback(async () => {
     try {
-      const [grades, terms, missed] = await Promise.all([
+      const [grades, terms, missed, lessons] = await Promise.all([
         studentApi.grades(),
         // Раздел периодов у школы может быть выключен — тогда просто без итогов
         studentApi.termGrades().catch(() => null),
         // То же с посещаемостью: без раздела — без пропусков
         studentApi.absences(schoolYearStart()).catch(() => null),
+        studentApi.lessonAbsences(schoolYearStart()).catch(() => []),
       ])
       setData(grades)
       setTermReport(terms)
-      setAbsences(missed)
+      setAbsences(missed && [...missed, ...lessons])
     } catch (e: any) {
       notifyError(e, uiText("Не удалось загрузить оценки"))
     } finally {

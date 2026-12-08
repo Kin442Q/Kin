@@ -66,7 +66,7 @@ export default function ParentGradesScreen() {
   const loadData = useCallback(async () => {
     if (!activeKidId) return
     try {
-      const [g, s, h, t, a] = await Promise.all([
+      const [g, s, h, t, a, lessons] = await Promise.all([
         parentApi.grades(activeKidId),
         parentApi.gradeStats(activeKidId),
         showHomework ? parentApi.homework(activeKidId).catch(() => [] as ParentHomeworkDto[]) : Promise.resolve([] as ParentHomeworkDto[]),
@@ -75,12 +75,15 @@ export default function ParentGradesScreen() {
         showAttendance
           ? parentApi.attendance(activeKidId, schoolYearStart(), dayjs().format('YYYY-MM-DD')).catch(() => null)
           : Promise.resolve(null),
+        showAttendance
+          ? parentApi.lessonAbsences(activeKidId, schoolYearStart(), dayjs().format('YYYY-MM-DD')).catch(() => [])
+          : Promise.resolve([]),
       ])
       setGrades(g)
       setStats(s)
       setHomework(h)
       setTermReport(t ? { kidId: activeKidId, report: t } : null)
-      setAttendance(a ? { kidId: activeKidId, items: a } : null)
+      setAttendance(a ? { kidId: activeKidId, items: [...a, ...lessons] } : null)
     } catch (e: any) {
       notifyError(e)
     } finally {

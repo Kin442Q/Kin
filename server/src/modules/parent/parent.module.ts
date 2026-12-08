@@ -20,6 +20,7 @@ import { RolesGuard } from '../../common/guards/roles.guard'
 import { CurrentUser } from '../../common/decorators/current-user.decorator'
 import type { AuthUser } from '../../common/types/jwt-payload'
 import { buildStudentTermReport } from '../term-grades/term-grade-report'
+import { missedLessons } from '../attendance/lesson-absences'
 
 /** Prisma Decimal/строка/число → чистый number. */
 function num(v: unknown): number {
@@ -107,6 +108,11 @@ class ParentService {
       },
       orderBy: { date: 'desc' },
     })
+  }
+
+  async kidLessonAbsences(user: AuthUser, kidId: string, from?: string, to?: string) {
+    await this.ensureKidAccess(user, kidId)
+    return missedLessons(this.prisma, kidId, { from, to })
   }
 
   async kidPayments(user: AuthUser, kidId: string) {
@@ -308,6 +314,18 @@ class ParentController {
     @Query('to') to: string,
   ) {
     return this.service.kidAttendance(user, id, from, to)
+  }
+
+  /** Отдельно от attendance: старые приложения считают каждую запись там пропуском всего дня. */
+  @Feature('attendance')
+  @Get('kids/:id/lesson-absences')
+  kidLessonAbsences(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+  ) {
+    return this.service.kidLessonAbsences(user, id, from, to)
   }
 
   @Feature('payments')

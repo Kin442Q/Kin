@@ -148,6 +148,9 @@ export const studentApi = {
   /** Мои пропуски за период. */
   absences: (from: string) =>
     http.get<AttendanceDay[]>('/v1/student/absences', { params: { from } }).then((r) => r.data),
+  /** Пропущенные уроки (сам день не пропущен). */
+  lessonAbsences: (from: string) =>
+    http.get<AttendanceDay[]>('/v1/student/lesson-absences', { params: { from } }).then((r) => r.data),
   /** Итоги четвертей: поставил учитель или расчётные. */
   termGrades: () => http.get<StudentTermReport>('/v1/student/term-grades').then((r) => r.data),
   schedule: () => http.get<StudentLesson[]>('/v1/student/schedule').then((r) => r.data),

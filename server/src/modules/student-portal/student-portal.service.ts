@@ -9,6 +9,7 @@ import { PrismaService } from '../../infrastructure/prisma/prisma.service'
 import type { AuthUser } from '../../common/types/jwt-payload'
 import { levelOf, STREAK_LOOKBACK_DAYS, streakDays, totalXp } from './student-progress'
 import { buildStudentTermReport } from '../term-grades/term-grade-report'
+import { missedLessons } from '../attendance/lesson-absences'
 
 /** Календарная дата «сегодня» как UTC-полночь (так хранятся @db.Date). */
 function today(): Date {
@@ -155,6 +156,12 @@ export class StudentPortalService {
   async termGrades(user: AuthUser) {
     const s = await this.me(user)
     return buildStudentTermReport(this.prisma, s)
+  }
+
+  /** Мои пропущенные уроки (сам день не пропущен), свежие сверху. */
+  async lessonAbsences(user: AuthUser, params: { from?: string; to?: string }) {
+    const s = await this.me(user)
+    return missedLessons(this.prisma, s.id, params)
   }
 
   /** Мои пропуски (всё, кроме «присутствует»), свежие сверху. */

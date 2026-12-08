@@ -82,6 +82,13 @@ export class StudentPortalController {
     return this.service.absences(user, query)
   }
 
+  @Get('lesson-absences')
+  @Feature('portal', 'attendance')
+  @ApiOperation({ summary: 'Пропущенные уроки за период' })
+  lessonAbsences(@CurrentUser() user: AuthUser, @Query() query: PeriodQueryDto) {
+    return this.service.lessonAbsences(user, query)
+  }
+
   @Get('progress')
   @ApiOperation({ summary: 'Серия дней, XP и уровень (из квизов, игр и отметок «сделал»)' })
   progress(@CurrentUser() user: AuthUser) {

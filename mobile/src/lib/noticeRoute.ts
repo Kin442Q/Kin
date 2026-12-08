@@ -1,6 +1,6 @@
 /**
  * Куда вести по уведомлению: одна таблица на тап по push-баннеру и на тап по строке в списке «Оповещения».
- * data.kind задаёт сервер (server/src/modules/**): chat, absence, grade, grade-reminder, homework, payment, diary, meeting, notice.
+ * data.kind задаёт сервер (server/src/modules/**): chat, absence, lesson-absence, grade, grade-reminder, homework, payment, diary, meeting, notice.
  *
  * Возвращает маршрут для navigation.navigate(name, params) либо null, если для этой роли открывать нечего.
  */
@@ -23,8 +23,8 @@ export function noticeTarget(data: unknown, role?: string | null): NoticeTarget 
     if (kind === 'absence' || kind === 'diary' || kind === 'payment' || kind === 'meeting' || kind === 'notice') {
       return { name: 'Tabs', params: { screen: 'ParentHome' } }
     }
-    // Школьные — оценки/домашка
-    if (kind === 'grade' || kind === 'homework') {
+    // Школьные — оценки/домашка; пропущенный урок виден там же, в «Пропусках»
+    if (kind === 'grade' || kind === 'homework' || kind === 'lesson-absence') {
       return { name: 'Tabs', params: { screen: 'ParentGrades' } }
     }
   }

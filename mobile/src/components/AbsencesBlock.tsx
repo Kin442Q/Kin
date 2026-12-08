@@ -24,27 +24,32 @@ export default function AbsencesBlock({ items }: { items: AttendanceDay[] | null
     .sort((a, b) => b.date.localeCompare(a.date))
   if (missed.length === 0) return null
 
+  // Дни и отдельные уроки считаем раздельно: пропущенный урок — не пропущенный день
+  const days = missed.filter((i) => !i.subject)
+  const lessons = missed.length - days.length
   const counts = (['ABSENT', 'SICK', 'VACATION'] as const)
-    .map((status) => ({ status, count: missed.filter((i) => i.status === status).length }))
+    .map((status) => ({ status, count: days.filter((i) => i.status === status).length }))
     .filter((c) => c.count > 0)
+  const summary = [
+    ...counts.map((c) => `${absenceMark(c.status).label}: ${c.count}`),
+    ...(lessons ? [`${uiText('Пропущено уроков')}: ${lessons}`] : []),
+  ]
 
   return (
     <Card padding={14} style={styles.card}>
       <Text style={styles.title}>{uiText('Пропуски с начала учебного года')}</Text>
-      <Text style={styles.summary}>
-        {counts.map((c) => `${absenceMark(c.status).label}: ${c.count}`).join(' · ')}
-      </Text>
+      <Text style={styles.summary}>{summary.join(' · ')}</Text>
 
       {(all ? missed : missed.slice(0, SHORT)).map((i) => {
         const mark = absenceMark(i.status)
         return (
-          <View key={i.date} style={styles.row} accessible>
+          <View key={`${i.date}|${i.subject ?? ''}`} style={styles.row} accessible>
             <View style={[styles.mark, { backgroundColor: mark.color }]}>
               <Text style={styles.markText}>{mark.letter}</Text>
             </View>
             {/* Дата приходит как UTC-полночь: берём только календарную часть */}
             <Text style={styles.date}>{dayjs(i.date.slice(0, 10)).format('dd, D MMMM')}</Text>
-            <Text style={styles.kind}>{mark.label}</Text>
+            <Text style={styles.kind}>{i.subject ? uiText('Урок: {0}', i.subject) : mark.label}</Text>
           </View>
         )
       })}

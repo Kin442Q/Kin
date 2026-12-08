@@ -4,7 +4,7 @@ import { Queue } from 'bullmq'
 import { PrismaService } from '../../infrastructure/prisma/prisma.service'
 import { RedisService } from '../../infrastructure/redis/redis.service'
 import { QUEUE_ATTENDANCE_NOTICE } from '../../infrastructure/bullmq/bull.module'
-import { MarkAttendanceDto } from './dto/attendance.dto'
+import { MarkAttendanceDto, MarkLessonAbsenceDto } from './dto/attendance.dto'
 import type { AbsenceNoticeJob } from './attendance-notice.processor'
 import type { AuthUser } from '../../common/types/jwt-payload'
 
@@ -92,8 +92,14 @@ export class AttendanceService {
   /**
    * Пропуски одного класса за период: все отметки, кроме «присутствует».
    * TEACHER — только свой класс, остальные — класс своей школы.
+   *
+   * С subjectId (журнал предмета) добавляются «не был на уроке» этого предмета, с пометкой lesson.
+   * Без него ответ прежний: старые приложения показали бы пропуск урока как пропуск всего дня.
    */
-  async listAbsences(user: AuthUser, params: { groupId: string; from: string; to: string }) {
+  async listAbsences(
+    user: AuthUser,
+    params: { groupId: string; from: string; to: string; subjectId?: string },
+  ) {
     const group = await this.prisma.group.findUnique({
       where: { id: params.groupId },
       select: { id: true, kindergartenId: true },
@@ -106,15 +112,40 @@ export class AttendanceService {
       throw new ForbiddenException('Это не ваш класс')
     }
 
-    return this.prisma.attendance.findMany({
-      where: {
-        groupId: group.id,
-        date: { gte: new Date(params.from), lte: new Date(params.to) },
-        status: { not: 'PRESENT' },
-      },
+    const period = { gte: new Date(params.from), lte: new Date(params.to) }
+    const wholeDay = await this.prisma.attendance.findMany({
+      where: { groupId: group.id, date: period, status: { not: 'PRESENT' } },
       select: { studentId: true, date: true, status: true },
       orderBy: { date: 'asc' },
     })
+    const { subjectId } = params
+    if (!subjectId || (user.role === 'TEACHER' && !(await this.hasSubject(user, subjectId)))) {
+      return wholeDay
+    }
+
+    const lessons = await this.prisma.lessonAbsence.findMany({
+      where: { groupId: group.id, subjectId, date: period },
+      select: { studentId: true, date: true },
+      orderBy: { date: 'asc' },
+    })
+    // Отметка на весь день главнее отметки на урок
+    const key = (a: { studentId: string; date: Date }) => `${a.studentId}|${a.date.toISOString()}`
+    const covered = new Set(wholeDay.map(key))
+    return [
+      ...wholeDay,
+      ...lessons
+        .filter((a) => !covered.has(key(a)))
+        .map((a) => ({ ...a, status: 'ABSENT' as const, lesson: true })),
+    ]
+  }
+
+  /** Открыт ли учителю этот предмет. */
+  private async hasSubject(user: AuthUser, subjectId: string): Promise<boolean> {
+    const subject = await this.prisma.subject.findFirst({
+      where: { id: subjectId, teachers: { some: { id: user.sub } } },
+      select: { id: true },
+    })
+    return !!subject
   }
 
   /**
@@ -157,18 +188,18 @@ export class AttendanceService {
   }
 
   /**
-   * Поставить / обновить отметку. Используем upsert по (studentId, date).
+   * Кого этот пользователь может отмечать.
    *
    * Директор школы (SUPER_ADMIN с привязкой к школе) посещаемость только смотрит.
    * SUPER_ADMIN без школы — владелец платформы, это не директор.
    */
-  async mark(user: AuthUser, dto: MarkAttendanceDto) {
+  private async studentToMark(user: AuthUser, studentId: string) {
     if (user.role === 'SUPER_ADMIN' && user.kindergartenId) {
       throw new ForbiddenException('Директор только просматривает посещаемость')
     }
 
     const student = await this.prisma.student.findUnique({
-      where: { id: dto.studentId },
+      where: { id: studentId },
       select: { id: true, groupId: true, kindergartenId: true },
     })
     if (!student) throw new NotFoundException('Ученик не найден')
@@ -185,6 +216,12 @@ export class AttendanceService {
     ) {
       throw new ForbiddenException('Ученик не из ваших классов')
     }
+    return student
+  }
+
+  /** «Не был весь день» и остальные отметки за день. Используем upsert по (studentId, date). */
+  async mark(user: AuthUser, dto: MarkAttendanceDto) {
+    const student = await this.studentToMark(user, dto.studentId)
 
     const date = new Date(dto.date)
     const a = await this.prisma.attendance.upsert({
@@ -207,8 +244,43 @@ export class AttendanceService {
     // Инвалидируем кэш аналитики по группе (посещаемость влияет на показатели).
     await this.redis.delByPattern(`analytics:group:${student.groupId}:*`)
 
-    await this.scheduleAbsenceNotice(dto.studentId, date, dto.status)
+    await this.scheduleAbsenceNotice(dto.studentId, date, dto.status === 'ABSENT')
     return a
+  }
+
+  /**
+   * «Не был на уроке»: пропуск одного предмета за день. Посещаемость дня не меняется:
+   * ученик в школе был, в отчёты это не идёт.
+   */
+  async markLesson(user: AuthUser, dto: MarkLessonAbsenceDto) {
+    const student = await this.studentToMark(user, dto.studentId)
+
+    const subject = await this.prisma.subject.findUnique({
+      where: { id: dto.subjectId },
+      select: { kindergartenId: true },
+    })
+    if (!subject) throw new NotFoundException('Предмет не найден')
+    if (subject.kindergartenId !== student.kindergartenId) {
+      throw new ForbiddenException('Предмет из другой школы')
+    }
+    if (user.role === 'TEACHER' && !(await this.hasSubject(user, dto.subjectId))) {
+      throw new ForbiddenException('Этот предмет вам не выдан. Попросите администратора открыть доступ.')
+    }
+
+    const date = new Date(dto.date)
+    const mark = { studentId: dto.studentId, subjectId: dto.subjectId, date }
+    if (dto.absent) {
+      await this.prisma.lessonAbsence.upsert({
+        where: { studentId_subjectId_date: mark },
+        create: { ...mark, groupId: student.groupId, markedById: user.sub },
+        update: { markedById: user.sub },
+      })
+    } else {
+      await this.prisma.lessonAbsence.deleteMany({ where: mark })
+    }
+
+    await this.scheduleAbsenceNotice(dto.studentId, date, dto.absent, dto.subjectId)
+    return { ...mark, absent: dto.absent }
   }
 
   /**
@@ -223,18 +295,21 @@ export class AttendanceService {
   private async scheduleAbsenceNotice(
     studentId: string,
     date: Date,
-    status: string,
+    absent: boolean,
+    subjectId?: string,
   ): Promise<void> {
     const day = date.toISOString().slice(0, 10)
     if (day !== schoolToday()) return
-    const jobId = `absence-${studentId}-${day}`
+    const jobId = subjectId
+      ? `lesson-absence-${studentId}-${subjectId}-${day}`
+      : `absence-${studentId}-${day}`
     try {
-      if (status !== 'ABSENT') {
+      if (!absent) {
         const pending = await this.noticeQ.getJob(jobId)
         if (pending && (await pending.isDelayed())) await pending.remove()
         return
       }
-      const job: AbsenceNoticeJob = { studentId, date: day }
+      const job: AbsenceNoticeJob = { studentId, date: day, ...(subjectId ? { subjectId } : {}) }
       await this.noticeQ.add('absence', job, {
         jobId,
         delay: ABSENCE_NOTICE_DELAY_SECONDS * 1000,

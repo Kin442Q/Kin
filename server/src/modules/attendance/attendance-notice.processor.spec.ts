@@ -100,4 +100,33 @@ describe('AttendanceNoticeProcessor', () => {
       }),
     )
   })
+
+  describe('пропуск урока', () => {
+    beforeEach(() => {
+      prisma.lessonAbsence.findUnique.mockResolvedValue({ subject: { name: 'Математика' } })
+      prisma.attendance.findUnique.mockResolvedValue(null)
+    })
+
+    it('родителям — название урока, а не «не был в школе»', async () => {
+      const job = { data: { studentId: 's1', date: '2026-12-08', subjectId: 'math' } }
+      expect(await processor.process(job as any)).toBe('sent')
+      expect(push.sendToStudentParents).toHaveBeenCalledWith('s1', {
+        title: 'Пропуск урока',
+        body: expect.stringContaining('на уроке «Математика»'),
+        data: { kind: 'lesson-absence', studentId: 's1', date: '2026-12-08', subjectId: 'math' },
+      })
+    })
+
+    it('отметку урока сняли — ничего не уходит', async () => {
+      prisma.lessonAbsence.findUnique.mockResolvedValue(null)
+      expect(await processor.notifyLessonAbsence('s1', '2026-12-08', 'math')).toBe('skipped')
+      expect(push.sendToStudentParents).not.toHaveBeenCalled()
+    })
+
+    it('отмечен весь день — отдельно про урок не пишем', async () => {
+      prisma.attendance.findUnique.mockResolvedValue({ status: 'ABSENT' })
+      expect(await processor.notifyLessonAbsence('s1', '2026-12-08', 'math')).toBe('skipped')
+      expect(push.sendToStudentParents).not.toHaveBeenCalled()
+    })
+  })
 })
