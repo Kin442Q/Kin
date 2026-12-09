@@ -447,6 +447,7 @@ model User {
 
   refreshTokens RefreshToken[]
   passwordTokens PasswordToken[]
+  emailChange   EmailChange?
   auditLogs     AuditLog[]      @relation("AuditActor")
   notifications Notification[]
   timeEntries   TimeEntry[]
@@ -558,6 +559,26 @@ model PasswordToken {
   user      User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+  @@index([expiresAt])
+}
+
+/// Смена своего email (он же логин), ожидающая подтверждения. Почта меняется только когда
+/// человек нажал на ссылку в письме на НОВЫЙ адрес. У пользователя одна такая заявка: новая
+/// заменяет прежнюю. Токен хранится только как sha256; lastSentAt нужен для паузы между письмами.
+model EmailChange {
+  id         String    @id @default(cuid())
+  userId     String    @unique
+  newEmail   String
+  tokenHash  String    @unique
+  expiresAt  DateTime
+  usedAt     DateTime?
+  /// Когда письмо реально ушло (не ушло — null, повторить можно сразу).
+  lastSentAt DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
   @@index([expiresAt])
 }
 

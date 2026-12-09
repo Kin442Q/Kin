@@ -219,6 +219,12 @@ export class StaffService {
       }
     }
 
+    // Админ меняет email человеку, у которого есть вход (например, новая почта, а к старой доступа нет):
+    // адрес проверяем до любых записей, а письмо со ссылкой уйдёт именно на новый адрес.
+    const newLoginEmail = existing.user
+      ? await this.access.checkEmailChange(user, existing.user, dto.email)
+      : null
+
     // Если включают canLogin — создаём связанную учётку (пароль админ не вводит и не видит)
     let userIdToSet: string | null | undefined = undefined
     let account: { id: string; email: string; fullName: string } | null = null
@@ -265,7 +271,7 @@ export class StaffService {
           `${dto.lastName?.trim() || existing.lastName} ${dto.firstName?.trim() || existing.firstName}`.trim()
       }
       if (dto.phone) userUpdate.phone = dto.phone.trim()
-      if (dto.email) userUpdate.email = dto.email.trim()
+      if (newLoginEmail) userUpdate.email = newLoginEmail
       if (dto.role) userUpdate.role = dto.role as any
       if (dto.salaryMode) userUpdate.salaryMode = dto.salaryMode as any
       if (dto.hourlyRate !== undefined)
@@ -296,7 +302,7 @@ export class StaffService {
         middleName: dto.middleName?.trim(),
         position: dto.position,
         phone: dto.phone?.trim(),
-        email: dto.email?.trim(),
+        email: newLoginEmail ?? dto.email?.trim(),
         groupId:
           dto.groupId !== undefined ? dto.groupId || null : undefined,
         salary: dto.salary,
@@ -320,7 +326,18 @@ export class StaffService {
       },
     })
 
-    const access = account && secret ? await this.access.deliver(account) : null
+    let access = account && secret ? await this.access.deliver(account) : null
+    if (newLoginEmail && existing.user) {
+      // Ссылка уходит на НОВЫЙ адрес. Тот, кто ни разу не входил, получает приглашение, остальные — смену пароля.
+      access = await this.access.deliver(
+        {
+          id: existing.user.id,
+          email: newLoginEmail,
+          fullName: `${dto.lastName?.trim() || existing.lastName} ${dto.firstName?.trim() || existing.firstName}`.trim(),
+        },
+        existing.user.lastLoginAt ? 'RESET' : 'INVITE',
+      )
+    }
     return { ...updated, access }
   }
 

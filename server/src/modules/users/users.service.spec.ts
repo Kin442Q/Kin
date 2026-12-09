@@ -244,6 +244,44 @@ describe('UsersService', () => {
 
       expect(prisma.user.update).toHaveBeenCalled()
     })
+
+    describe('смена почты админом', () => {
+      const teacher = { id: 'u2', role: 'TEACHER', kindergartenId: 'k1', email: 'old@school.tj', lastLoginAt: new Date('2026-11-01') }
+
+      beforeEach(() => {
+        prisma.user.findUnique.mockResolvedValue(teacher)
+        prisma.user.update.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({ id: 'u2', fullName: 'Учитель', email: data.email ?? 'old@school.tj' }))
+        access.checkEmailChange.mockResolvedValue('new@school.tj')
+      })
+
+      it('адрес проверяется, записывается, а ссылка уходит на новый адрес', async () => {
+        const res = await service.updateTeacher({ kindergartenId: 'k1', sub: 'adm' }, 'u2', { email: 'New@School.tj' })
+
+        expect(access.checkEmailChange).toHaveBeenCalledWith({ kindergartenId: 'k1', sub: 'adm' }, teacher, 'New@School.tj')
+        expect(prisma.user.update.mock.calls[0][0].data).toEqual({ email: 'new@school.tj' })
+        expect(access.deliver).toHaveBeenCalledWith(expect.objectContaining({ id: 'u2', email: 'new@school.tj' }), 'RESET')
+        expect(res.access).toEqual({ sent: true, email: 'new@school.tj' })
+      })
+
+      it('учитель ни разу не входил — приглашение', async () => {
+        prisma.user.findUnique.mockResolvedValue({ ...teacher, lastLoginAt: null })
+        await service.updateTeacher({ kindergartenId: 'k1', sub: 'adm' }, 'u2', { email: 'new@school.tj' })
+        expect(access.deliver).toHaveBeenCalledWith(expect.anything(), 'INVITE')
+      })
+
+      it('почту не меняли — письма нет', async () => {
+        access.checkEmailChange.mockResolvedValue(null)
+        const res = await service.updateTeacher({ kindergartenId: 'k1', sub: 'adm' }, 'u2', { fullName: 'Новое имя' })
+        expect(access.deliver).not.toHaveBeenCalled()
+        expect(res.access).toBeNull()
+      })
+
+      it('плохой или занятый адрес: запись не делается', async () => {
+        access.checkEmailChange.mockRejectedValue(new ConflictException('занят'))
+        await expect(service.updateTeacher({ kindergartenId: 'k1', sub: 'adm' }, 'u2', { email: 'x@y.tj' })).rejects.toThrow(ConflictException)
+        expect(prisma.user.update).not.toHaveBeenCalled()
+      })
+    })
   })
 
   describe('deleteTeacher', () => {

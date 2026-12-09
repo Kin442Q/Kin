@@ -71,6 +71,7 @@ export function createPrismaMock() {
     phoneChatLink: model(),
     refreshToken: model(),
     passwordToken: model(),
+    emailChange: model(),
     notification: model(),
     auditLog: model(),
     salary: model(),

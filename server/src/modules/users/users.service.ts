@@ -34,6 +34,8 @@ interface UpdateTeacherDto {
 interface ActorContext {
   /** kindergartenId текущего админа (из JWT). null = global super admin */
   kindergartenId?: string | null;
+  /** id текущего админа: свой email через карточку учителя не меняют */
+  sub?: string;
 }
 
 @Injectable()
@@ -187,10 +189,13 @@ export class UsersService {
       );
     }
 
+    // Новый email проверяем до записи; письмо со ссылкой уйдёт на него (к старой почте доступа может не быть).
+    const newEmail = await this.access.checkEmailChange(actor, teacher, dto.email);
+
     const data: Record<string, unknown> = {};
     if (dto.fullName !== undefined) data.fullName = dto.fullName.trim();
     if (dto.phone !== undefined) data.phone = dto.phone.trim();
-    if (dto.email !== undefined) data.email = dto.email.trim().toLowerCase();
+    if (newEmail) data.email = newEmail;
     if (dto.groupId !== undefined) data.groupId = dto.groupId || null;
     if (dto.teachingGroupIds !== undefined) {
       const ids = Array.from(new Set(dto.teachingGroupIds.filter(Boolean)));
@@ -199,7 +204,7 @@ export class UsersService {
       if (dto.groupId === undefined) data.groupId = ids[0] ?? null;
     }
 
-    return this.prisma.user.update({
+    const updated = await this.prisma.user.update({
       where: { id: teacherId },
       data,
       select: {
@@ -213,6 +218,12 @@ export class UsersService {
         isActive: true,
       },
     });
+
+    // Ссылка на НОВЫЙ адрес: ни разу не входил — приглашение, иначе смена пароля.
+    const access = newEmail
+      ? await this.access.deliver(updated, teacher.lastLoginAt ? "RESET" : "INVITE")
+      : null;
+    return { ...updated, access };
   }
 
   /** Удалить учителя. */

@@ -4,6 +4,7 @@ import { AnimatePresence } from "framer-motion";
 import AppLayout from "./components/layout/AppLayout";
 import LoginPage from "./pages/LoginPage";
 import SetPasswordPage from "./pages/SetPasswordPage";
+import ConfirmEmailPage from "./pages/ConfirmEmailPage";
 import StudentLinkPage from "./pages/StudentLinkPage";
 import LandingPage from "./pages/LandingPage";
 import RequireAuth from "./components/auth/RequireAuth";
@@ -112,6 +113,7 @@ export default function App() {
         <Routes location={location} key={location.pathname}>
           <Route path="/login" element={<LoginPage />} />
           <Route path="/set-password" element={<SetPasswordPage />} />
+          <Route path="/confirm-email" element={<ConfirmEmailPage />} />
           {ministryRoutes}
           <Route path="*" element={<Navigate to="/ministry/overview" replace />} />
         </Routes>
@@ -125,6 +127,8 @@ export default function App() {
         <Route path="/login" element={<LoginPage />} />
         {/* Ссылка из письма: задать пароль (приглашение / сброс). Публичная. */}
         <Route path="/set-password" element={<SetPasswordPage />} />
+        {/* Ссылка из письма: подтвердить новую почту для входа. Публичная. */}
+        <Route path="/confirm-email" element={<ConfirmEmailPage />} />
         {/* Личная ссылка ученика от классного руководителя: вход без логина и пароля. Публичная. */}
         <Route path="/s/:token" element={<StudentLinkPage />} />
         <Route

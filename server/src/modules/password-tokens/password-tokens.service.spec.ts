@@ -1,4 +1,4 @@
-import { BadRequestException } from '@nestjs/common'
+import { BadRequestException, HttpException } from '@nestjs/common'
 import type { ConfigService } from '@nestjs/config'
 import { plainToInstance } from 'class-transformer'
 import { validate } from 'class-validator'
@@ -27,6 +27,58 @@ describe('PasswordTokensService', () => {
     prisma = createPrismaMock()
     const config = { get: (k: string) => (k === 'mail.appUrl' ? 'https://tahlilgar.cyou' : undefined) }
     service = new PasswordTokensService(prisma as unknown as PrismaService, config as unknown as ConfigService)
+  })
+
+  describe('issue с паузой между письмами', () => {
+    it('без cooldownSeconds транзакции и блокировки нет: выдача как раньше', async () => {
+      await service.issue('u1', 'INVITE')
+
+      expect(prisma.$transaction).not.toHaveBeenCalled()
+      expect(prisma.$queryRaw).not.toHaveBeenCalled()
+    })
+
+    it('сначала замок на строке человека, потом проверка паузы и выдача — всё в одной транзакции', async () => {
+      prisma.passwordToken.findFirst.mockResolvedValue(null)
+      const order: string[] = []
+      prisma.$queryRaw.mockImplementation(async () => { order.push('lock') })
+      prisma.passwordToken.findFirst.mockImplementation(async () => { order.push('check'); return null })
+      prisma.passwordToken.updateMany.mockImplementation(async () => { order.push('kill-old') })
+      prisma.passwordToken.create.mockImplementation(async () => { order.push('create') })
+
+      const { token } = await service.issue('u1', 'RESET', { cooldownSeconds: 60 })
+
+      expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/)
+      expect(prisma.$transaction).toHaveBeenCalledTimes(1)
+      expect(order).toEqual(['lock', 'check', 'kill-old', 'create'])
+      const [strings, id] = prisma.$queryRaw.mock.calls[0]
+      expect(strings.join('?')).toMatch(/FROM "User" WHERE id = \? FOR UPDATE/)
+      expect(id).toBe('u1')
+    })
+
+    it('письмо этому человеку уходило недавно: 429 с retryAfter, новой ссылки нет, старая не гасится', async () => {
+      prisma.passwordToken.findFirst.mockResolvedValue({ createdAt: new Date(Date.now() - 20_000) })
+
+      const err = await service.issue('u1', 'RESET', { cooldownSeconds: 60 }).catch((e) => e)
+
+      expect(err).toBeInstanceOf(HttpException)
+      expect(err.getStatus()).toBe(429)
+      const body = err.getResponse()
+      expect(body).toMatchObject({ code: 'RESEND_TOO_SOON' })
+      expect(body.retryAfter).toBeGreaterThanOrEqual(39)
+      expect(body.retryAfter).toBeLessThanOrEqual(40)
+      expect(prisma.passwordToken.create).not.toHaveBeenCalled()
+      expect(prisma.passwordToken.updateMany).not.toHaveBeenCalled()
+    })
+
+    it('пауза уже прошла: ссылка выдаётся', async () => {
+      prisma.passwordToken.findFirst.mockResolvedValue(null)
+
+      const { hours } = await service.issue('u1', 'INVITE', { cooldownSeconds: 60 })
+
+      expect(hours).toBe(INVITE_TTL_HOURS)
+      expect(prisma.passwordToken.create).toHaveBeenCalledTimes(1)
+      expect(prisma.passwordToken.findFirst.mock.calls[0][0].where.userId).toBe('u1')
+    })
   })
 
   describe('issue', () => {
@@ -83,6 +135,44 @@ describe('PasswordTokensService', () => {
 
       prisma.passwordToken.count.mockResolvedValue(0)
       await expect(service.hasRecent('u1', 'RESET')).resolves.toBe(false)
+    })
+  })
+
+  describe('cooldownLeft — пауза перед повторной отправкой', () => {
+    it('ссылок за последнюю минуту нет — 0, можно слать сразу', async () => {
+      prisma.passwordToken.findFirst.mockResolvedValue(null)
+      await expect(service.cooldownLeft('u1')).resolves.toBe(0)
+      const where = prisma.passwordToken.findFirst.mock.calls[0][0].where
+      expect(where.userId).toBe('u1')
+      expect(Date.now() - where.createdAt.gt.getTime()).toBeGreaterThanOrEqual(59_000)
+    })
+
+    it('свежая ссылка — сколько секунд осталось от минуты, не меньше 1', async () => {
+      prisma.passwordToken.findFirst.mockResolvedValue({ createdAt: new Date(Date.now() - 20_000) })
+      const left = await service.cooldownLeft('u1')
+      expect(left).toBeGreaterThanOrEqual(39)
+      expect(left).toBeLessThanOrEqual(40)
+
+      prisma.passwordToken.findFirst.mockResolvedValue({ createdAt: new Date(Date.now() - 59_999) })
+      await expect(service.cooldownLeft('u1')).resolves.toBe(1)
+    })
+
+    it('считает по любому назначению (приглашение и смена пароля вместе)', async () => {
+      prisma.passwordToken.findFirst.mockResolvedValue(null)
+      await service.cooldownLeft('u1')
+      expect(prisma.passwordToken.findFirst.mock.calls[0][0].where).not.toHaveProperty('purpose')
+    })
+  })
+
+  describe('discard — письмо не ушло', () => {
+    it('убирает ссылку по хешу токена, сам токен в базу не попадает', async () => {
+      await service.discard('raw-token-value')
+      expect(prisma.passwordToken.deleteMany).toHaveBeenCalledWith({ where: { tokenHash: sha('raw-token-value') } })
+    })
+
+    it('сбой базы не роняет вызывающего', async () => {
+      prisma.passwordToken.deleteMany.mockRejectedValue(new Error('db down'))
+      await expect(service.discard('t')).resolves.toBeUndefined()
     })
   })
 
