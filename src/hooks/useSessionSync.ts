@@ -32,6 +32,8 @@ export function useSessionSync() {
           institution: me?.institution ?? null,
           homeroomGroups: me?.homeroomGroups ?? [],
           mustChangePassword: !!me?.mustChangePassword,
+          // логин мог смениться по ссылке из письма в другом окне или на другом устройстве
+          ...(typeof me?.email === 'string' && me.email ? { email: me.email } : {}),
         })
       })
       .catch(() => {

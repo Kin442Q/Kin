@@ -111,3 +111,25 @@ export function resetEmail({ name, link, hours }: LinkMailInput): EmailContent {
     text: plain(greeting, lines, link, footnote),
   }
 }
+
+/** Подтверждение новой почты для входа: письмо уходит на НОВЫЙ адрес. */
+export function emailChangeEmail({ name, link, hours, newEmail }: LinkMailInput & { newEmail: string }): EmailContent {
+  const greeting = `Здравствуйте, ${name}!`
+  const lines = [
+    `Вы просили сменить email для входа в «${BRAND}» на ${newEmail}.`,
+    `Нажмите кнопку, чтобы подтвердить. Ссылка действует ${hoursLabel(hours)}. Пароль останется прежним, а входить нужно будет с этим адресом.`,
+  ]
+  const footnote = 'Если вы не просили сменить email, ничего не делайте: email для входа не изменится.'
+  return {
+    subject: `Подтвердите новую почту в «${BRAND}»`,
+    html: layout({
+      title: 'Подтвердите новую почту',
+      greeting,
+      paragraphs: lines,
+      buttonText: 'Подтвердить почту',
+      link,
+      footnote,
+    }),
+    text: plain(greeting, lines, link, footnote),
+  }
+}

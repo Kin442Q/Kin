@@ -1,6 +1,6 @@
-import { BadRequestException, Injectable } from '@nestjs/common'
+import { BadRequestException, HttpException, HttpStatus, Injectable } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
-import type { PasswordTokenPurpose } from '@prisma/client'
+import type { PasswordTokenPurpose, Prisma } from '@prisma/client'
 import bcrypt from 'bcryptjs'
 import { createHash, randomBytes } from 'node:crypto'
 
@@ -10,8 +10,21 @@ import { PrismaService } from '../../infrastructure/prisma/prisma.service'
 export const INVITE_TTL_HOURS = 48
 export const RESET_TTL_HOURS = 2
 export const MIN_PASSWORD_LENGTH = 8
+/** Пауза между письмами одному человеку (кнопка «Отправить ещё раз»). */
+export const SEND_COOLDOWN_SECONDS = 60
 
 const HOUR_MS = 60 * 60 * 1000
+
+/** Всё, что нужно токенам от базы: обычный клиент или клиент внутри транзакции. */
+type TokenDb = Pick<Prisma.TransactionClient, 'passwordToken'>
+
+/** Письмо этому человеку только что уходило: 429 и через сколько секунд можно повторить. */
+export function resendTooSoon(wait: number): HttpException {
+  return new HttpException(
+    { message: `Письмо уже отправлено. Подождите ${wait} сек. перед повтором.`, code: 'RESEND_TOO_SOON', retryAfter: wait },
+    HttpStatus.TOO_MANY_REQUESTS,
+  )
+}
 const INVALID_LINK = 'Ссылка недействительна или устарела. Запросите новую.'
 
 const TTL_HOURS: Record<PasswordTokenPurpose, number> = {
@@ -61,17 +74,33 @@ export class PasswordTokensService {
   /**
    * Выдать новый токен. Прежние неиспользованные токены этого пользователя
    * гасим: действует только последняя ссылка.
+   *
+   * С `cooldownSeconds` выдача ещё и держит паузу между письмами одному человеку — атомарно:
+   * запросы на одного пользователя встают в очередь на его строке в базе, поэтому из пачки
+   * одновременных нажатий «ещё раз» проходит одно, остальные получают 429 (`retryAfter`).
    */
-  async issue(userId: string, purpose: PasswordTokenPurpose) {
+  async issue(userId: string, purpose: PasswordTokenPurpose, opts?: { cooldownSeconds?: number }) {
+    const seconds = opts?.cooldownSeconds
+    if (seconds === undefined) return this.create(this.prisma, userId, purpose)
+
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${userId} FOR UPDATE`
+      const wait = await this.waitLeft(tx, userId, seconds)
+      if (wait > 0) throw resendTooSoon(wait)
+      return this.create(tx, userId, purpose)
+    })
+  }
+
+  private async create(db: TokenDb, userId: string, purpose: PasswordTokenPurpose) {
     const now = new Date()
     const hours = TTL_HOURS[purpose]
     const token = randomBytes(32).toString('base64url')
 
-    await this.prisma.passwordToken.updateMany({
+    await db.passwordToken.updateMany({
       where: { userId, usedAt: null },
       data: { usedAt: now },
     })
-    await this.prisma.passwordToken.create({
+    await db.passwordToken.create({
       data: {
         userId,
         purpose,
@@ -88,6 +117,33 @@ export class PasswordTokensService {
       where: { userId, purpose, createdAt: { gt: new Date(Date.now() - seconds * 1000) } },
     })
     return n > 0
+  }
+
+  /**
+   * Через сколько секунд человеку можно слать ссылку снова (0 — сразу): считаем от самой свежей выданной ссылки.
+   * Нужна кнопке «Отправить ещё раз», чтобы письма не шли одно за другим.
+   */
+  async cooldownLeft(userId: string, seconds = SEND_COOLDOWN_SECONDS): Promise<number> {
+    return this.waitLeft(this.prisma, userId, seconds)
+  }
+
+  private async waitLeft(db: TokenDb, userId: string, seconds: number): Promise<number> {
+    const latest = await db.passwordToken.findFirst({
+      where: { userId, createdAt: { gt: new Date(Date.now() - seconds * 1000) } },
+      orderBy: { createdAt: 'desc' },
+      select: { createdAt: true },
+    })
+    if (!latest) return 0
+    return Math.max(1, Math.ceil((latest.createdAt.getTime() + seconds * 1000 - Date.now()) / 1000))
+  }
+
+  /** Письмо не ушло: ссылку никто не получил. Убираем её, чтобы повторная отправка не ждала паузу. */
+  async discard(token: string): Promise<void> {
+    try {
+      await this.prisma.passwordToken.deleteMany({ where: { tokenHash: this.hash(token) } })
+    } catch {
+      // не вышло убрать — повтор просто подождёт минуту
+    }
   }
 
   /** Проверка ссылки до ввода пароля: чтобы страница сразу сказала, что ссылка мертва. */

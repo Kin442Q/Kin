@@ -2,7 +2,6 @@ import {
   Injectable,
   UnauthorizedException,
   BadRequestException,
-  ConflictException,
   NotFoundException,
 } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
@@ -371,33 +370,7 @@ export class AuthService {
     return this.issueTokens({ ...user, passwordHash, mustChangePassword: false }, meta)
   }
 
-  // -------------------------------------------------------------------
-  // Смена своего email (он же логин). Нужен текущий пароль.
-  // -------------------------------------------------------------------
-  async changeEmail(
-    userId: string,
-    dto: { currentPassword: string; newEmail: string },
-    meta: { userAgent?: string; ip?: string },
-  ) {
-    const user = await this.prisma.user.findUnique({ where: { id: userId } })
-    if (!user || !user.isActive) throw new UnauthorizedException('Пользователь не найден')
-    if (user.role === 'STUDENT') {
-      throw new BadRequestException('У учеников нет логина: они входят по личной ссылке')
-    }
-    if (!(await bcrypt.compare(dto.currentPassword, user.passwordHash))) {
-      throw new BadRequestException('Текущий пароль неверный')
-    }
-    const email = (dto.newEmail ?? '').trim().toLowerCase()
-    if (!isRealEmail(email)) throw new BadRequestException('Укажите настоящий email')
-    if (email === user.email) throw new BadRequestException('Это уже ваш email')
-    if (await this.prisma.user.findUnique({ where: { email } })) {
-      throw new ConflictException('Этот email уже занят')
-    }
-
-    const updated = await this.prisma.user.update({ where: { id: user.id }, data: { email } })
-    // В токене лежит email — выдаём новый, чтобы он не отставал от аккаунта.
-    return this.issueTokens(updated, meta)
-  }
+  // Смена своего email (он же логин) живёт в модуле email-change: она с подтверждением письмом.
 
   // ===================================================================
   // Helpers

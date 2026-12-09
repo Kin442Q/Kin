@@ -77,7 +77,7 @@ export class UsersController {
     },
   ) {
     return this.service.updateTeacher(
-      { kindergartenId: req.user.kindergartenId },
+      { kindergartenId: req.user.kindergartenId, sub: req.user.sub },
       id,
       dto,
     )

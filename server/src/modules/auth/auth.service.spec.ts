@@ -2,7 +2,7 @@ import { Test } from '@nestjs/testing'
 import { JwtService } from '@nestjs/jwt'
 import { ConfigService } from '@nestjs/config'
 import bcrypt from 'bcryptjs'
-import { BadRequestException, ConflictException, UnauthorizedException } from '@nestjs/common'
+import { BadRequestException, UnauthorizedException } from '@nestjs/common'
 import { createHash } from 'node:crypto'
 
 import { AuthService } from './auth.service'
@@ -455,57 +455,6 @@ describe('AuthService', () => {
       await expect(
         service.changePassword('u1', { currentPassword: 'old-password-1', newPassword: 'new-password-2' }, {}),
       ).rejects.toThrow(UnauthorizedException)
-    })
-  })
-
-  describe('changeEmail', () => {
-    const setup = async (patch: Record<string, unknown> = {}) => {
-      const hash = await bcrypt.hash('old-password-1', 4)
-      prisma.user.findUnique.mockImplementation(async ({ where }: { where: { id?: string; email?: string } }) =>
-        where.id === 'u1' ? { ...fakeUser, passwordHash: hash, ...patch } : null,
-      )
-      prisma.user.update.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({ ...fakeUser, ...data }))
-      prisma.refreshToken.create.mockResolvedValue({})
-    }
-    const dto = { currentPassword: 'old-password-1', newEmail: 'New@School.TJ' }
-
-    it('меняет email: в нижнем регистре, выдаётся новый токен с новым адресом', async () => {
-      await setup()
-
-      const res = await service.changeEmail('u1', dto, {})
-
-      expect(prisma.user.update.mock.calls[0][0]).toEqual({ where: { id: 'u1' }, data: { email: 'new@school.tj' } })
-      expect(res.user.email).toBe('new@school.tj')
-      expect(jwt.signAsync.mock.calls[0][0]).toMatchObject({ email: 'new@school.tj' })
-    })
-
-    it('неверный текущий пароль → 400 (не 401), email не меняется', async () => {
-      await setup()
-      await expect(service.changeEmail('u1', { ...dto, currentPassword: 'wrong' }, {})).rejects.toThrow(BadRequestException)
-      expect(prisma.user.update).not.toHaveBeenCalled()
-    })
-
-    it('не настоящий адрес (служебный .local, мусор) → 400', async () => {
-      await setup()
-      await expect(service.changeEmail('u1', { ...dto, newEmail: 'st1@students.local' }, {})).rejects.toThrow(/настоящий email/)
-      await expect(service.changeEmail('u1', { ...dto, newEmail: 'не-почта' }, {})).rejects.toThrow(/настоящий email/)
-      expect(prisma.user.update).not.toHaveBeenCalled()
-    })
-
-    it('тот же email → 400; чужой занятый → 409', async () => {
-      await setup()
-      await expect(service.changeEmail('u1', { ...dto, newEmail: 'ADMIN@kg.tj' }, {})).rejects.toThrow(/уже ваш/)
-
-      prisma.user.findUnique.mockImplementation(async ({ where }: { where: { id?: string; email?: string } }) =>
-        where.id === 'u1' ? { ...fakeUser, passwordHash: await bcrypt.hash('old-password-1', 4) } : { id: 'someone' },
-      )
-      await expect(service.changeEmail('u1', dto, {})).rejects.toThrow(ConflictException)
-      expect(prisma.user.update).not.toHaveBeenCalled()
-    })
-
-    it('ученик → 400 с подсказкой про ссылку', async () => {
-      await setup({ role: 'STUDENT' })
-      await expect(service.changeEmail('u1', dto, {})).rejects.toThrow(/личной ссылке/)
     })
   })
 

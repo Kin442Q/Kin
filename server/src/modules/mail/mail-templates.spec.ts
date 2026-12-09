@@ -1,4 +1,4 @@
-import { BRAND, escapeHtml, hoursLabel, inviteEmail, resetEmail } from './mail-templates'
+import { BRAND, emailChangeEmail, escapeHtml, hoursLabel, inviteEmail, resetEmail } from './mail-templates'
 
 const LINK = 'https://tahlilgar.cyou/set-password?token=abc_DEF-123'
 
@@ -42,6 +42,28 @@ describe('письма', () => {
     expect(m.text).toContain('2 часа')
     expect(m.text).toContain(LINK)
     expect(m.text).toContain('старый пароль продолжит работать')
+  })
+
+  it('подтверждение новой почты: новый адрес, срок 24 часа, ссылка; если не просили — ничего не меняется', () => {
+    const link = 'https://tahlilgar.cyou/confirm-email?token=abc_DEF-123'
+    const m = emailChangeEmail({ name: 'Мария', link, hours: 24, newEmail: 'new@school.tj' })
+
+    expect(m.subject).toBe('Подтвердите новую почту в «Мактаби ман»')
+    for (const body of [m.html, m.text]) {
+      expect(body).toContain('new@school.tj')
+      expect(body).toContain('24 часа')
+      expect(body).toContain(link)
+    }
+    expect(m.html).toContain('Подтвердить почту')
+    expect(m.text).toContain('email для входа не изменится')
+  })
+
+  it('имя и адрес в письме о смене почты не внедряют разметку', () => {
+    const m = emailChangeEmail({ name: '<b>x</b>', link: LINK, hours: 24, newEmail: '<i>a</i>@b.tj' })
+
+    expect(m.html).not.toContain('<b>x</b>')
+    expect(m.html).not.toContain('<i>a</i>')
+    expect(m.html).toContain('&lt;i&gt;a&lt;/i&gt;@b.tj')
   })
 
   it('имя из базы не может внедрить разметку в письмо', () => {
