@@ -26,6 +26,7 @@ import {
   EditOutlined,
   DeleteOutlined,
   EyeOutlined,
+  CalendarOutlined,
 } from '@ant-design/icons'
 import { LayoutGrid, TrendingUp, Wallet } from 'lucide-react'
 import { Column, Pie } from '@ant-design/charts'
@@ -53,6 +54,7 @@ import { calcGroupFinances } from '../lib/finance'
 import { formatMoney, formatMoneyCompact, formatPercent } from '../lib/format'
 import { useChartTheme } from '../theme/chartTheme'
 import { classLetterOf, groupByGrade, plural, type GradeGroup } from '../lib/classes'
+import SchoolYearTransitionModal from '../components/SchoolYearTransitionModal'
 
 // Sprout-палитра для группы
 const GROUP_COLORS = [
@@ -104,6 +106,9 @@ export default function GroupsPage() {
     showAttendance && !!user?.kindergartenId,
   )
   const [modalOpen, setModalOpen] = useState(false)
+  // Перевод школы на новый учебный год — только администратору школы
+  const [yearOpen, setYearOpen] = useState(false)
+  const canNewYear = (user?.role === 'admin' || user?.role === 'SUPER_ADMIN') && !!user?.kindergartenId
   const [editing, setEditing] = useState<Group | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [form] = Form.useForm()
@@ -629,6 +634,11 @@ export default function GroupsPage() {
               onChange={(d) => d && setMonth(d.format('YYYY-MM'))}
               allowClear={false}
             />
+            {canNewYear && (
+              <Button icon={<CalendarOutlined />} onClick={() => setYearOpen(true)}>
+                {uiText("Новый учебный год")}
+              </Button>
+            )}
             <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
               {uiText("Новый класс")}
             </Button>
@@ -936,6 +946,13 @@ export default function GroupsPage() {
           </Form.Item>
         </Form>
       </Modal>
+      {canNewYear && (
+        <SchoolYearTransitionModal
+          open={yearOpen}
+          onClose={() => setYearOpen(false)}
+          onDone={() => refreshTenantData()}
+        />
+      )}
     </div>
   )
 }

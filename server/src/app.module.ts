@@ -16,6 +16,7 @@ import { UsersModule } from './modules/users/users.module'
 import { KindergartensModule } from './modules/kindergartens/kindergartens.module'
 import { GroupsModule } from './modules/groups/groups.module'
 import { StudentsModule } from './modules/students/students.module'
+import { SchoolYearModule } from './modules/school-year/school-year.module'
 import { TeachersModule } from './modules/teachers/teachers.module'
 import { StaffModule } from './modules/staff/staff.module'
 import { AttendanceModule } from './modules/attendance/attendance.module'
@@ -98,6 +99,7 @@ import { LoggingInterceptor } from './common/interceptors/logging.interceptor'
     KindergartensModule,
     GroupsModule,
     StudentsModule,
+    SchoolYearModule,
     TeachersModule,
     StaffModule,
     AttendanceModule,
