@@ -94,6 +94,28 @@ describe('StudentsService', () => {
       )
     })
 
+    it('выпустившиеся и отчисленные (ARCHIVED) в списке по умолчанию не показываются', async () => {
+      prisma.student.findMany.mockResolvedValue([])
+      await service.findAll(adminK1, {})
+
+      expect(prisma.student.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({ status: { not: 'ARCHIVED' } }),
+        }),
+      )
+    })
+
+    it('но их можно запросить явно: ?status=ARCHIVED', async () => {
+      prisma.student.findMany.mockResolvedValue([])
+      await service.findAll(adminK1, { status: 'ARCHIVED' })
+
+      expect(prisma.student.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({ status: 'ARCHIVED' }),
+        }),
+      )
+    })
+
     it('ADMIN может фильтровать по группе своего садика', async () => {
       prisma.student.findMany.mockResolvedValue([])
       await service.findAll(adminK1, { groupId: 'g2' })

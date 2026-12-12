@@ -106,7 +106,8 @@ export class StudentsService {
     } else if (params.groupId) {
       where.groupId = params.groupId
     }
-    if (params.status) where.status = params.status
+    // Выпустившиеся и отчисленные (ARCHIVED) в рабочих списках не показываем, пока их не запросят явно.
+    where.status = params.status ?? { not: 'ARCHIVED' }
 
     const list = await this.prisma.student.findMany({
       where,
@@ -192,7 +193,8 @@ export class StudentsService {
     }
 
     const groups = await this.prisma.group.findMany({
-      where: { kindergartenId: user.kindergartenId },
+      // Выпущенный класс «11А (выпуск 2026)» сюда не попадает: импорт идёт только в работающие классы.
+      where: { kindergartenId: user.kindergartenId, isActive: true },
       select: { id: true, name: true },
     })
     const byName = new Map(groups.map((g) => [g.name.trim().toLowerCase(), g.id]))
