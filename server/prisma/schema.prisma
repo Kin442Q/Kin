@@ -448,6 +448,8 @@ model User {
   refreshTokens RefreshToken[]
   passwordTokens PasswordToken[]
   emailChange   EmailChange?
+  /// Нажатия «Дать доступ родителю» (SMS), которые сделал этот сотрудник.
+  parentSmsSent ParentSmsAccess[] @relation("ParentSmsActor")
   auditLogs     AuditLog[]      @relation("AuditActor")
   notifications Notification[]
   timeEntries   TimeEntry[]
@@ -688,6 +690,8 @@ model Student {
   gameScores    GameScore[]
   parentVerdicts ParentVerdict[]
   lessonAbsences LessonAbsence[]
+  /// Журнал выдачи доступа родителям по SMS (мама / папа).
+  parentSmsAccess ParentSmsAccess[]
 
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
@@ -1521,4 +1525,48 @@ model VerdictConfig {
   updatedAt      DateTime @updatedAt
 
   kindergarten   Kindergarten @relation(fields: [kindergartenId], references: [id], onDelete: Cascade)
+}
+
+// ---------------------------------------------------------------------------
+// ДОСТУП РОДИТЕЛЮ ПО SMS
+// ---------------------------------------------------------------------------
+
+enum ParentRelation {
+  MOTHER
+  FATHER
+}
+
+enum ParentSmsStatus {
+  /// Строка занята под отправку (держит паузу и суточный лимит, пока идёт запрос к провайдеру).
+  PENDING
+  /// SMS ушло.
+  SENT
+  /// SMS не ушло: пароль родителя не менялся.
+  FAILED
+}
+
+/// Журнал нажатий «Дать доступ» рядом с номером мамы или папы: кто, когда, на какой номер и чем закончилось.
+/// ПАРОЛЯ И ТЕКСТА SMS ЗДЕСЬ НЕТ И НЕ БУДЕТ — пароль знает только получатель SMS.
+/// Эта же таблица держит лимиты: не чаще раза в минуту и не больше 5 в сутки на номер.
+model ParentSmsAccess {
+  id             String          @id @default(cuid())
+  studentId      String
+  student        Student         @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  kindergartenId String?
+  relation       ParentRelation
+  /// Номер получателя в виде +992XXXXXXXXX.
+  phone          String
+  /// Аккаунт родителя, которому сменили пароль (null — SMS не ушло или аккаунта ещё нет).
+  parentUserId   String?
+  /// Кто нажал кнопку.
+  actorId        String?
+  actor          User?           @relation("ParentSmsActor", fields: [actorId], references: [id], onDelete: SetNull)
+  status         ParentSmsStatus @default(PENDING)
+  /// NOT_CONFIGURED | REJECTED | NETWORK | INVALID_PHONE | SAVE_FAILED — понятная причина для экрана.
+  failReason     String?
+  createdAt      DateTime        @default(now())
+
+  @@index([phone, createdAt])
+  @@index([studentId, relation, createdAt])
+  @@index([kindergartenId, createdAt])
 }

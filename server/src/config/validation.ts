@@ -31,6 +31,13 @@ export const envValidationSchema = Joi.object({
   MAIL_FROM: Joi.string().optional().allow(''),
   APP_URL: Joi.string().uri().optional().allow(''),
 
+  /** SMS: имя адаптера (пусто — SMS выключены), ключ провайдера и имя отправителя. */
+  SMS_PROVIDER: Joi.string().optional().allow(''),
+  SMS_API_KEY: Joi.string().optional().allow(''),
+  SMS_SENDER: Joi.string().optional().allow(''),
+  /** Только для разработки (SMS_PROVIDER=capture): файл, куда пишутся SMS вместо отправки. */
+  SMS_CAPTURE_FILE: Joi.string().optional().allow(''),
+
   /** Сколько прокси перед сервером (по умолчанию 1, как на Railway): от этого зависит настоящий адрес клиента для лимита запросов. */
   TRUST_PROXY: Joi.string().optional().allow(''),
 

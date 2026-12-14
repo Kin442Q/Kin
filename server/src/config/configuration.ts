@@ -59,6 +59,16 @@ export const configuration = () => ({
     appUrl: (process.env.APP_URL || 'https://tahlilgar.cyou').replace(/\/+$/, ''),
   },
 
+  // SMS (доступ родителям по номеру телефона). Без SMS_PROVIDER SMS не отправляются.
+  sms: {
+    provider: process.env.SMS_PROVIDER || undefined,
+    apiKey: process.env.SMS_API_KEY || undefined,
+    sender: process.env.SMS_SENDER || undefined,
+    /** Только для разработки: адаптер «capture» пишет SMS в этот файл. */
+    captureFile: process.env.SMS_CAPTURE_FILE || undefined,
+    production: process.env.NODE_ENV === 'production',
+  },
+
   // Письма владельцу, когда на сервере случается ошибка (через запятую). Пусто — оповещения выключены.
   alerts: {
     emails: (process.env.ALERT_EMAIL ?? '')

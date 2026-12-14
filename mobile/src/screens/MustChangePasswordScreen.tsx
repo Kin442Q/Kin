@@ -9,8 +9,8 @@ import { useAuthStore } from '../store/authStore'
 
 import { themedStyles } from '../theme/themedStyles'
 /**
- * Человек вошёл по временному паролю от администратора. Пока он не придумает свой,
- * дальше пускать нельзя: временный пароль знает админ.
+ * Человек вошёл по временному паролю (из SMS, письма или выданному раньше админом). Пока он не придумает свой,
+ * дальше пускать нельзя: временный пароль мог попасть в чужие руки (SMS читают с экрана, письма пересылают).
  */
 export default function MustChangePasswordScreen() {
   const logout = useAuthStore((s) => s.logout)
@@ -20,7 +20,7 @@ export default function MustChangePasswordScreen() {
       <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
         <Text style={styles.title}>{uiText("Придумайте свой пароль")}</Text>
         <Text style={styles.sub}>
-          {" " + uiText("Вы вошли по временному паролю. Его знает администратор, поэтому его нужно заменить на свой.") + " "}</Text>
+          {" " + uiText("Вы вошли по временному паролю. Придумайте свой — так войти сможете только вы.") + " "}</Text>
         <View style={{ marginTop: 20 }}>
           <ChangePasswordForm submitText={uiText("Сохранить и продолжить")} />
         </View>

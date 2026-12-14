@@ -6,7 +6,7 @@ import ChangePasswordForm from './ChangePasswordForm'
 import { useAuthStore } from '../store/authStore'
 
 /**
- * Человек вошёл по временному паролю от админа — пока он не придумает свой,
+ * Человек вошёл по временному паролю (из SMS, письма или выданному раньше админом) — пока он не придумает свой,
  * закрыть это окно и работать в системе нельзя.
  */
 export default function MustChangePasswordGate() {
@@ -28,7 +28,7 @@ export default function MustChangePasswordGate() {
         showIcon
         style={{ marginBottom: 16 }}
         message={uiText("Вы вошли по временному паролю")}
-        description={uiText("Его знает администратор, поэтому его нужно заменить на свой. Введите временный пароль и придумайте новый.")}
+        description={uiText("Введите временный пароль из SMS или письма и придумайте новый.")}
       />
       <ChangePasswordForm submitText={uiText("Сохранить и продолжить")} />
       <Button
