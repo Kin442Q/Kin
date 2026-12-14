@@ -21,10 +21,10 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
   }
 
   async validate(req: any, payload: JwtPayload & { jti?: string }): Promise<AuthUser> {
-    if (payload.jti) {
-      const blacklisted = await this.redis.client.exists(`jwt:blacklist:${payload.jti}`)
-      if (blacklisted) throw new UnauthorizedException('Токен отозван')
-    }
+    // Токен отозван (выход, смена пароля) или аккаунт отключён — доступ закрыт сразу, не дожидаясь конца срока токена.
+    const revokedKeys = [`user:disabled:${payload.sub}`]
+    if (payload.jti) revokedKeys.push(`jwt:blacklist:${payload.jti}`)
+    if (await this.redis.client.exists(...revokedKeys)) throw new UnauthorizedException('Токен отозван')
     return {
       sub: payload.sub,
       email: payload.email,

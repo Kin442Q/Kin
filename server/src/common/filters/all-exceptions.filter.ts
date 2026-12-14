@@ -1,5 +1,6 @@
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, HttpStatus, Logger } from '@nestjs/common'
 import { Request, Response } from 'express'
+import { scrubUrl } from '../log-scrub'
 
 import { AlertSink, requestContext } from '../../modules/monitoring/alert-event'
 
@@ -38,7 +39,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
       return
     }
 
-    this.logger.error(`${req.method} ${req.originalUrl ?? req.url} → 500`, exception instanceof Error ? exception.stack : String(exception))
+    this.logger.error(`${req.method} ${scrubUrl(req.originalUrl ?? req.url)} → 500`, exception instanceof Error ? exception.stack : String(exception))
     this.alerts?.report({
       source: 'http',
       status: HttpStatus.INTERNAL_SERVER_ERROR,

@@ -309,19 +309,6 @@ export default function PaymentsPage() {
       const monthLabel = dayjs(month + "-01").format("MMMM YYYY");
       const daysLeft = getDaysLeftInMonth(month);
 
-      const withPhones = debtors.filter((r) => {
-        const phones = [r.child.motherPhone, r.child.fatherPhone].filter(
-          Boolean,
-        );
-        return phones.length > 0;
-      });
-      const withoutPhones = debtors.filter((r) => {
-        const phones = [r.child.motherPhone, r.child.fatherPhone].filter(
-          Boolean,
-        );
-        return phones.length === 0;
-      });
-
       const results: Array<{
         studentId: string;
         studentName: string;
@@ -330,68 +317,30 @@ export default function PaymentsPage() {
         reason?: string;
       }> = [];
       let totalSent = 0;
-      let totalSkipped = withoutPhones.length;
+      let totalSkipped = 0;
 
-      if (withPhones.length > 0) {
-        const items = withPhones.map((r) => ({
-          phones: [r.child.motherPhone, r.child.fatherPhone].filter(
-            Boolean,
-          ) as string[],
-          studentName: `${r.child.firstName} ${r.child.lastName}`,
-          amount: r.amount,
-          daysLeft,
-          groupName: r.group?.name,
-          month: monthLabel,
-        }));
-
-        const response = await http.post("/v1/telegram/send-reminders", {
-          items,
-        });
-
-        const { familiesNotified, messagesQueued, skipped } =
-          response.data || {};
-
-        totalSent = messagesQueued || 0;
-
-        const skippedNames = new Set(
-          (skipped || []).map((s: any) => s.studentName),
-        );
-
-        withPhones.forEach((r) => {
-          const name = `${r.child.firstName} ${r.child.lastName}`;
-          if (skippedNames.has(name)) {
-            totalSkipped++;
-            results.push({
-              studentId: r.child.id,
-              studentName: name,
-              sent: 0,
-              skipped: true,
-              reason: uiText("Родители не зарегистрированы в боте"),
-            });
-          } else {
-            results.push({
-              studentId: r.child.id,
-              studentName: name,
-              sent: 1,
-              skipped: false,
-            });
+      // Напоминание уходит родителю в чат (канал «Администрация») и пушем в приложение.
+      for (const r of debtors) {
+        const name = `${r.child.firstName} ${r.child.lastName}`;
+        try {
+          const res = await chatApi.paymentReminder(r.child.id, monthLabel, r.amount);
+          if (res.sent > 0) {
+            totalSent++;
+            results.push({ studentId: r.child.id, studentName: name, sent: 1, skipped: false });
+            continue;
           }
-        });
-
-        if (typeof familiesNotified === "number" && totalSent === 0) {
-          totalSent = familiesNotified;
+        } catch {
+          /* у ученика нет аккаунта родителя или запрос не прошёл — пропускаем */
         }
-      }
-
-      withoutPhones.forEach((r) => {
+        totalSkipped++;
         results.push({
           studentId: r.child.id,
-          studentName: `${r.child.firstName} ${r.child.lastName}`,
+          studentName: name,
           sent: 0,
           skipped: true,
-          reason: uiText("Нет телефона родителей"),
+          reason: uiText("Нет родителей с аккаунтом для чата"),
         });
-      });
+      }
 
       const resultData = {
         totalOverdue: debtors.length,
@@ -441,7 +390,7 @@ export default function PaymentsPage() {
               allowClear={false}
             />
             {user?.role !== "TEACHER" && totals.debtCount > 0 && (
-              <Tooltip title={uiText("Отправить Telegram напоминания всем должникам")}>
+              <Tooltip title={uiText("Отправить напоминания об оплате всем должникам")}>
                 <Button
                   icon={<SendOutlined />}
                   onClick={() => setRemindersModalOpen(true)}
@@ -870,7 +819,7 @@ export default function PaymentsPage() {
               </Space>
             </Card>
             <Text type="secondary">
-              {" " + uiText("💡 Напоминания будут отправлены только тем родителям, у которых привязан Telegram Chat ID.") + " "}</Text>
+              {" " + uiText("💡 Напоминания получат только родители, у которых есть аккаунт в приложении.") + " "}</Text>
           </div>
         ) : (
           <div>
@@ -920,7 +869,7 @@ export default function PaymentsPage() {
                   >
                     {remindersResult.skipped}
                   </div>
-                  <Text type="secondary">{uiText("Без Telegram")}</Text>
+                  <Text type="secondary">{uiText("Пропущено")}</Text>
                 </Card>
               </Col>
             </Row>

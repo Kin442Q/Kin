@@ -19,8 +19,6 @@ import { IsIn, IsOptional, IsString, MaxLength, MinLength } from 'class-validato
 
 import { PrismaService } from '../../infrastructure/prisma/prisma.service'
 import { PushService } from '../push/push.module'
-import { TelegramModule } from '../telegram/telegram.module'
-import { TelegramLinkService } from '../telegram/telegram-link.service'
 import { ChatGateway } from './chat.gateway'
 import { chatClassIds, chatDenyReason, CHAT_CLASS_SELECT, type ChatDenyReason } from './chat-access'
 import { Roles } from '../../common/decorators/roles.decorator'
@@ -63,7 +61,6 @@ export class ChatService {
     private readonly prisma: PrismaService,
     private readonly push: PushService,
     private readonly gateway: ChatGateway,
-    private readonly telegram: TelegramLinkService,
   ) {}
 
   // ─── Общие помощники ────────────────────────────────────────────────
@@ -475,8 +472,8 @@ export class ChatService {
   }
 
   /**
-   * Сотрудник пишет всем активным родителям одного ученика, сообщение уходит с пушем
-   * и в Telegram, как обычное. Доступ сотрудника к ученику проверяет вызывающий
+   * Сотрудник пишет всем активным родителям одного ученика, сообщение уходит с пушем,
+   * как обычное. Доступ сотрудника к ученику проверяет вызывающий
    * (ClassAccessService).
    *   Учитель — в свою личную переписку с каждым родителем (видит только он и родитель);
    *   администрация — в канал «Администрация», который она сама видит и где родитель
@@ -560,8 +557,7 @@ export class ChatService {
     if (user.role === 'PARENT') {
       this.notifyStaff(conv, user.sub, msg.sender.fullName, t).catch(() => {})
     } else {
-      // Сотрудник → родитель: пуш в приложение + мгновенное уведомление в Telegram
-      // (как напоминания об оплате), чтобы родитель увидел сразу, даже без приложения.
+      // Сотрудник → родитель: пуш в приложение, чтобы родитель увидел сразу.
       this.push
         .sendToUser(conv.parentId, {
           title: `Сообщение от ${msg.sender.fullName}`,
@@ -569,41 +565,9 @@ export class ChatService {
           data: { kind: 'chat', conversationId },
         })
         .catch(() => {})
-
-      const tgText =
-        kind === 'PAYMENT' ? t : `💬 ${msg.sender.fullName}:\n${t}`
-      this.parentPhones(conv.parentId)
-        .then((phones) => this.telegram.notifyByPhones(phones, tgText))
-        .catch(() => {})
     }
 
     return msg
-  }
-
-  /** Телефоны родителя для Telegram: личный + телефоны его детей. */
-  private async parentPhones(parentId: string): Promise<string[]> {
-    const [parent, kids] = await Promise.all([
-      this.prisma.user.findUnique({
-        where: { id: parentId },
-        select: { phone: true, childId: true },
-      }),
-      this.prisma.student.findMany({
-        where: { parents: { some: { id: parentId } } },
-        select: { motherPhone: true, fatherPhone: true },
-      }),
-    ])
-    const legacyKid = parent?.childId
-      ? await this.prisma.student.findUnique({
-          where: { id: parent.childId },
-          select: { motherPhone: true, fatherPhone: true },
-        })
-      : null
-    return [
-      parent?.phone,
-      ...kids.flatMap((k) => [k.motherPhone, k.fatherPhone]),
-      legacyKid?.motherPhone,
-      legacyKid?.fatherPhone,
-    ].filter((p): p is string => !!p)
   }
 
   /**
@@ -810,7 +774,6 @@ class ChatController {
 @Module({
   imports: [
     ConfigModule,
-    TelegramModule,
     JwtModule.registerAsync({
       inject: [ConfigService],
       useFactory: (config: ConfigService) => ({

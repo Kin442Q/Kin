@@ -170,8 +170,21 @@ export class ScheduleService {
     return group
   }
 
+  /** Предмет и учитель урока — из той же школы, что и класс (чужой id подставить нельзя). */
+  private async assertRefsInSchool(kindergartenId: string | null, subjectId?: string, teacherId?: string) {
+    if (subjectId) {
+      const subject = await this.prisma.subject.findFirst({ where: { id: subjectId, kindergartenId }, select: { id: true } })
+      if (!subject) throw new NotFoundException('Предмет не найден')
+    }
+    if (teacherId) {
+      const teacher = await this.prisma.user.findFirst({ where: { id: teacherId, kindergartenId }, select: { id: true } })
+      if (!teacher) throw new NotFoundException('Учитель не найден')
+    }
+  }
+
   async create(user: AuthUser, dto: CreateScheduleDto) {
-    await this.assertGroupAccess(user, dto.groupId)
+    const group = await this.assertGroupAccess(user, dto.groupId)
+    await this.assertRefsInSchool(group.kindergartenId, dto.subjectId, dto.teacherId)
     await this.assertTeacherSubjects(user, dto.subjectId ? [dto.subjectId] : [])
     return this.prisma.scheduleItem.create({ data: dto })
   }
@@ -281,6 +294,7 @@ export class ScheduleService {
     ) {
       throw new ForbiddenException('Можно менять расписание только своих классов')
     }
+    await this.assertRefsInSchool(existing.group.kindergartenId, dto.subjectId, dto.teacherId)
     // кабинет или время чужого урока поправить можно, а подставить чужой предмет — нет
     if (dto.subjectId && dto.subjectId !== existing.subjectId) {
       await this.assertTeacherSubjects(user, [dto.subjectId])

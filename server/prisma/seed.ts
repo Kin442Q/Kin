@@ -6,17 +6,28 @@
  */
 import { PrismaClient } from '@prisma/client'
 import bcrypt from 'bcryptjs'
+import { randomBytes } from 'node:crypto'
+
+/**
+ * Пароли не хранятся в репозитории (он публичный): берём SEED_PASSWORD или создаём случайный.
+ * Скрипт заполняет базу тестовыми данными и не должен запускаться на боевой базе.
+ */
+if (process.env.NODE_ENV === 'production') {
+  console.error('seed: NODE_ENV=production — тестовые данные на боевую базу не заливаем')
+  process.exit(1)
+}
+const SEED_PASSWORD = process.env.SEED_PASSWORD || randomBytes(9).toString('base64url') + '!1'
 
 const prisma = new PrismaClient()
 
 async function main() {
   const month = new Date().toISOString().slice(0, 7)
-  const pwAdmin = await bcrypt.hash('Admin123456!', 10)
-  const pwTeacher = await bcrypt.hash('Teacher123456!', 10)
+  const pwAdmin = await bcrypt.hash(SEED_PASSWORD, 10)
+  const pwTeacher = await bcrypt.hash(SEED_PASSWORD, 10)
 
   // ---------- Глобальный супер-админ (владелец платформы) --------
   // У этого пользователя НЕТ kindergartenId — он управляет всеми школами.
-  const pwOwner = await bcrypt.hash('Owner123456!', 10)
+  const pwOwner = await bcrypt.hash(SEED_PASSWORD, 10)
   await prisma.user.upsert({
     where: { email: 'owner@kindergarten.tj' },
     update: { kindergartenId: null, role: 'SUPER_ADMIN' },
@@ -192,17 +203,17 @@ async function main() {
   console.log('')
   console.log('🌐 ВЛАДЕЛЕЦ ПЛАТФОРМЫ (управляет всеми школами):')
   console.log('   Email: owner@kindergarten.tj')
-  console.log('   Пароль: Owner123456!')
+  console.log(`   Пароль: ${SEED_PASSWORD}`)
   console.log('')
   console.log('👑 SUPER ADMIN школы "Моя школа":')
   console.log('   Email: superadmin@kindergarten.tj')
-  console.log('   Пароль: Admin123456!')
+  console.log(`   Пароль: ${SEED_PASSWORD}`)
   console.log('')
   console.log('👤 АДМИНИСТРАТОР школы:')
   console.log('   Email: admin@kindergarten.tj')
-  console.log('   Пароль: Admin123456!')
+  console.log(`   Пароль: ${SEED_PASSWORD}`)
   console.log('')
-  console.log('👨‍🏫 УЧИТЕЛЯ (одинаковый пароль: Teacher123456!):')
+  console.log(`👨‍🏫 УЧИТЕЛЯ (одинаковый пароль: ${SEED_PASSWORD}):`)
   console.log('   +992901111111 → Зарина (1А)          · T001 · 45 сом/ч')
   console.log('   +992902222222 → Мадина (2А)          · T002 · 50 сом/ч')
   console.log('   +992903333333 → Шахноза (3А)         · T003 · 55 сом/ч')

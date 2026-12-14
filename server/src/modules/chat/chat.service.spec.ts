@@ -8,7 +8,6 @@ import {
 import { ChatService } from './chat.module'
 import { ChatGateway } from './chat.gateway'
 import { PushService } from '../push/push.module'
-import { TelegramLinkService } from '../telegram/telegram-link.service'
 import { PrismaService } from '../../infrastructure/prisma/prisma.service'
 import { createFakeChatDb, type FakeSeed } from '../../test-utils/chat-fake-db'
 import type { AuthUser } from '../../common/types/jwt-payload'
@@ -96,7 +95,6 @@ describe('ChatService — приватность переписок', () => {
   let db: ReturnType<typeof createFakeChatDb>
   let gateway: { emitMessage: jest.Mock; emitConversationUpdate: jest.Mock }
   let push: { sendToUser: jest.Mock; sendToUsers: jest.Mock }
-  let telegram: { notifyByPhones: jest.Mock }
 
   const build = async (seed: FakeSeed = world()) => {
     db = createFakeChatDb(seed)
@@ -105,14 +103,12 @@ describe('ChatService — приватность переписок', () => {
       sendToUser: jest.fn().mockResolvedValue({}),
       sendToUsers: jest.fn().mockResolvedValue({}),
     }
-    telegram = { notifyByPhones: jest.fn().mockResolvedValue(1) }
     const ref = await Test.createTestingModule({
       providers: [
         ChatService,
         { provide: PrismaService, useValue: db.prisma },
         { provide: ChatGateway, useValue: gateway },
         { provide: PushService, useValue: push },
-        { provide: TelegramLinkService, useValue: telegram },
       ],
     }).compile()
     service = ref.get(ChatService)
@@ -263,15 +259,10 @@ describe('ChatService — приватность переписок', () => {
       expect(push.sendToUser).not.toHaveBeenCalled()
     })
 
-    it('учитель пишет в свою переписку: родитель получает пуш и Telegram', async () => {
-      db.state.users.find((u) => u.id === 'p1')!.phone = '+992900112233'
+    it('учитель пишет в свою переписку: родитель получает пуш', async () => {
       await service.staffSend(tA, 'c1', 'Здравствуйте!')
       await flush()
       expect(push.sendToUser).toHaveBeenCalledWith('p1', expect.objectContaining({ body: 'Здравствуйте!' }))
-      expect(telegram.notifyByPhones).toHaveBeenCalledTimes(1)
-      const [phones, text] = telegram.notifyByPhones.mock.calls[0]
-      expect(phones).toContain('+992900112233')
-      expect(text).toContain('Здравствуйте!')
     })
 
     it('прочтение отмечается только в той переписке, которую открыли', async () => {
@@ -545,18 +536,6 @@ describe('ChatService — приватность переписок', () => {
       expect(msg.kind).toBe('PAYMENT')
       expect(ids(await service.listConversations(tB))).not.toContain(conv.id)
       await expect(service.conversationMessages(tB, conv.id)).rejects.toThrow(ForbiddenException)
-    })
-
-    it('Telegram родителю: при ответе сотрудника да, при сообщении самого родителя нет', async () => {
-      db.state.users.find((u) => u.id === 'p1')!.phone = '+992900445566'
-      await service.staffSend(admin, 'cFin', 'Здравствуйте!')
-      await flush()
-      expect(telegram.notifyByPhones).toHaveBeenCalledTimes(1)
-
-      telegram.notifyByPhones.mockClear()
-      await service.parentSend(p1, 'Спасибо!', 'ADMIN')
-      await flush()
-      expect(telegram.notifyByPhones).not.toHaveBeenCalled()
     })
   })
 })

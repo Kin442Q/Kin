@@ -19,6 +19,9 @@ function setup() {
     where.id.in.map((id) => ({ id, name: id === 'math' ? 'Математика' : 'Рисование' })),
   )
   prisma.user.findMany.mockImplementation(async ({ where }: { where: { id: { in: string[] } } }) => where.id.in.map((id) => ({ id })))
+  // предмет и учитель из той же школы (проверка create/update)
+  prisma.subject.findFirst.mockImplementation(async ({ where }: { where: { id: string } }) => ({ id: where.id }))
+  prisma.user.findFirst.mockImplementation(async ({ where }: { where: { id: string } }) => ({ id: where.id }))
   prisma.scheduleItem.findMany.mockResolvedValue([])
   prisma.scheduleItem.createMany.mockImplementation(async ({ data }: { data: unknown[] }) => ({ count: data.length }))
   prisma.scheduleItem.deleteMany.mockResolvedValue({ count: 0 })
@@ -150,6 +153,30 @@ describe('ScheduleService.createBulk — сразу много уроков', ()
 
     await expect(service.update(teacher, 'l1', { subjectId: 'art', room: '12' })).resolves.toBeDefined()
     await expect(service.update(teacher, 'l1', { subjectId: 'physics' })).rejects.toThrow(ForbiddenException)
+  })
+
+  it('одиночный урок: предмет или учитель другой школы — 404, ничего не пишется', async () => {
+    const { prisma, service } = setup()
+    prisma.subject.findFirst.mockResolvedValue(null)
+    await expect(
+      service.create(admin, { groupId: 'g1', dayOfWeek: 1, startTime: '08:00', endTime: '08:45', activity: 'x', subjectId: 'foreign' }),
+    ).rejects.toThrow(NotFoundException)
+    expect(prisma.scheduleItem.create).not.toHaveBeenCalled()
+
+    prisma.subject.findFirst.mockImplementation(async ({ where }: { where: { id: string } }) => ({ id: where.id }))
+    prisma.user.findFirst.mockResolvedValue(null)
+    await expect(
+      service.create(admin, { groupId: 'g1', dayOfWeek: 1, startTime: '08:00', endTime: '08:45', activity: 'x', teacherId: 'foreign' }),
+    ).rejects.toThrow(NotFoundException)
+    expect(prisma.scheduleItem.create).not.toHaveBeenCalled()
+  })
+
+  it('правка урока: чужой предмет или учитель — 404', async () => {
+    const { prisma, service } = setup()
+    prisma.scheduleItem.findUnique.mockResolvedValue({ id: 'l1', groupId: 'g1', subjectId: null, group: { kindergartenId: 'k1' } })
+    prisma.subject.findFirst.mockResolvedValue(null)
+    await expect(service.update(admin, 'l1', { subjectId: 'foreign' })).rejects.toThrow(NotFoundException)
+    expect(prisma.scheduleItem.update).not.toHaveBeenCalled()
   })
 
   it('несуществующий класс — 404', async () => {

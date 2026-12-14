@@ -7,7 +7,6 @@ import {
 
 import { PaymentsService } from './payments.service'
 import { PrismaService } from '../../infrastructure/prisma/prisma.service'
-import { TelegramLinkService } from '../telegram/telegram-link.service'
 import { PushService } from '../push/push.module'
 import { ClassAccessService } from '../class-access/class-access.service'
 import { createPrismaMock, PrismaMock } from '../../test-utils/prisma-mock'
@@ -34,7 +33,6 @@ const teacherK1: AuthUser = {
 describe('PaymentsService', () => {
   let service: PaymentsService
   let prisma: PrismaMock
-  let telegram: { sendPaymentConfirmation: jest.Mock }
   let push: {
     sendToUser: jest.Mock
     sendToUsers: jest.Mock
@@ -43,7 +41,6 @@ describe('PaymentsService', () => {
 
   beforeEach(async () => {
     prisma = createPrismaMock()
-    telegram = { sendPaymentConfirmation: jest.fn().mockResolvedValue({}) }
     push = {
       sendToUser: jest.fn().mockResolvedValue({}),
       sendToUsers: jest.fn().mockResolvedValue({}),
@@ -53,7 +50,6 @@ describe('PaymentsService', () => {
       providers: [
         PaymentsService,
         { provide: PrismaService, useValue: prisma },
-        { provide: TelegramLinkService, useValue: telegram },
         { provide: PushService, useValue: push },
         ClassAccessService,
       ],
@@ -179,96 +175,6 @@ describe('PaymentsService', () => {
       await service.upsert(adminK1, baseDto)
 
       expect(prisma.payment.upsert).toHaveBeenCalled()
-    })
-
-    it('НЕ шлёт Telegram при создании "не оплачено"', async () => {
-      prisma.student.findUnique.mockResolvedValue({
-        id: 's1',
-        groupId: 'g1',
-        kindergartenId: 'k1',
-        firstName: 'Айша',
-        lastName: 'К',
-        motherPhone: '+992901112233',
-        fatherPhone: null,
-        group: { name: 'Солнышко' },
-      })
-      prisma.payment.findUnique.mockResolvedValue(null)
-      prisma.payment.upsert.mockResolvedValue({})
-
-      await service.upsert(adminK1, { ...baseDto, paid: false })
-
-      expect(telegram.sendPaymentConfirmation).not.toHaveBeenCalled()
-    })
-
-    it('шлёт Telegram при переходе не оплачено → оплачено', async () => {
-      prisma.student.findUnique.mockResolvedValue({
-        id: 's1',
-        groupId: 'g1',
-        kindergartenId: 'k1',
-        firstName: 'Айша',
-        lastName: 'К',
-        motherPhone: '+992901112233',
-        fatherPhone: null,
-        group: { name: 'Солнышко' },
-      })
-      prisma.payment.findUnique.mockResolvedValue(null) // нет предыдущего
-      prisma.payment.upsert.mockResolvedValue({
-        id: 'p1',
-        paid: true,
-        amount: 1200,
-      })
-
-      await service.upsert(adminK1, { ...baseDto, paid: true })
-
-      // Подождать промис уведомления
-      await new Promise((r) => setImmediate(r))
-
-      expect(telegram.sendPaymentConfirmation).toHaveBeenCalledWith(
-        expect.objectContaining({
-          phones: ['+992901112233'],
-          paid: true,
-        }),
-      )
-    })
-
-    it('НЕ дублирует Telegram если уже было оплачено', async () => {
-      prisma.student.findUnique.mockResolvedValue({
-        id: 's1',
-        groupId: 'g1',
-        kindergartenId: 'k1',
-        firstName: 'A',
-        lastName: 'B',
-        motherPhone: '+992901112233',
-        fatherPhone: null,
-        group: { name: 'Sun' },
-      })
-      prisma.payment.findUnique.mockResolvedValue({ id: 'p1', paid: true })
-      prisma.payment.upsert.mockResolvedValue({ id: 'p1', paid: true })
-
-      await service.upsert(adminK1, { ...baseDto, paid: true })
-      await new Promise((r) => setImmediate(r))
-
-      expect(telegram.sendPaymentConfirmation).not.toHaveBeenCalled()
-    })
-
-    it('НЕ шлёт Telegram если у ребёнка нет телефонов родителей', async () => {
-      prisma.student.findUnique.mockResolvedValue({
-        id: 's1',
-        groupId: 'g1',
-        kindergartenId: 'k1',
-        firstName: 'A',
-        lastName: 'B',
-        motherPhone: null,
-        fatherPhone: null,
-        group: { name: 'Sun' },
-      })
-      prisma.payment.findUnique.mockResolvedValue(null)
-      prisma.payment.upsert.mockResolvedValue({})
-
-      await service.upsert(adminK1, { ...baseDto, paid: true })
-      await new Promise((r) => setImmediate(r))
-
-      expect(telegram.sendPaymentConfirmation).not.toHaveBeenCalled()
     })
   })
 

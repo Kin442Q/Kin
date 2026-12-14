@@ -65,7 +65,7 @@ describe('ParentNoticeService', () => {
   })
 
   describe('notify', () => {
-    it('чат включён → обычное сообщение в чат (с пушем и Telegram внутри чата)', async () => {
+    it('чат включён → обычное сообщение в чат (с пушем внутри чата)', async () => {
       const r = await service.notify(teacher, 'a', 'Здравствуйте')
       expect(r).toEqual({ sent: 2 })
       expect(chat.sendToStudentParents).toHaveBeenCalledWith(teacher, 'a', 'Здравствуйте')

@@ -307,8 +307,14 @@ export class TimeTrackingService {
       throw new ForbiddenException('Только админ может править записи')
     }
 
-    const existing = await this.prisma.timeEntry.findUnique({ where: { id } })
-    if (!existing) throw new NotFoundException('Запись не найдена')
+    const existing = await this.prisma.timeEntry.findUnique({
+      where: { id },
+      include: { user: { select: { kindergartenId: true } } },
+    })
+    // Запись другой школы для админа «не существует»
+    if (!existing || (user.kindergartenId && existing.user.kindergartenId !== user.kindergartenId)) {
+      throw new NotFoundException('Запись не найдена')
+    }
 
     const data: Prisma.TimeEntryUpdateInput = {
       editedByAdminId: user.sub,
@@ -344,8 +350,13 @@ export class TimeTrackingService {
     if (user.role !== 'SUPER_ADMIN' && user.role !== 'ADMIN') {
       throw new ForbiddenException('Только админ может удалять записи')
     }
-    const existing = await this.prisma.timeEntry.findUnique({ where: { id } })
-    if (!existing) throw new NotFoundException('Запись не найдена')
+    const existing = await this.prisma.timeEntry.findUnique({
+      where: { id },
+      include: { user: { select: { kindergartenId: true } } },
+    })
+    if (!existing || (user.kindergartenId && existing.user.kindergartenId !== user.kindergartenId)) {
+      throw new NotFoundException('Запись не найдена')
+    }
     await this.prisma.timeEntry.delete({ where: { id } })
     return { success: true }
   }
@@ -363,7 +374,9 @@ export class TimeTrackingService {
     const teacher = await this.prisma.user.findUnique({
       where: { id: teacherId },
     })
-    if (!teacher) throw new NotFoundException('Учитель не найден')
+    if (!teacher || (user.kindergartenId && teacher.kindergartenId !== user.kindergartenId)) {
+      throw new NotFoundException('Учитель не найден')
+    }
     if (teacher.role !== 'TEACHER') {
       throw new BadRequestException('Этот пользователь не учитель')
     }
@@ -416,119 +429,6 @@ export class TimeTrackingService {
       select: { faceDescriptor: true },
     })
     return { hasFace: !!u?.faceDescriptor, descriptor: u?.faceDescriptor }
-  }
-
-  // ─── Демо-данные для тестирования (идемпотентно) ───────────────────
-
-  /**
-   * Создать или обновить демо-учителей (4 шт.) для тестирования.
-   * Идемпотентно: создаёт если нет, обновляет если есть.
-   * Параметры: phone (для логина), terminalCode, HOURLY ставка.
-   */
-  async setupDemoTeachers(user: AuthUser) {
-    if (user.role !== 'SUPER_ADMIN') {
-      throw new ForbiddenException('Только SUPER_ADMIN')
-    }
-
-    // Найти или создать садик
-    let kindergarten = await this.prisma.kindergarten.findFirst({
-      where: { slug: 'default' },
-    })
-    if (!kindergarten) {
-      kindergarten = await this.prisma.kindergarten.create({
-        data: {
-          slug: 'default',
-          name: 'Мой Детский Сад',
-          address: 'Душанбе',
-          isActive: true,
-        },
-      })
-    }
-
-    // Дефолтный пароль для всех демо-учителей: Teacher123456!
-    // bcrypt hash сгенерирован локально через bcryptjs.hashSync('Teacher123456!', 10)
-    const pwHash =
-      '$2a$10$FTdp1BbC0zm99qtg4zJeMe8UseHt3RNuWcr2PLVQyVOu7.QSv9ju.'
-
-    const teachers = [
-      {
-        email: 'teacher1@kindergarten.tj',
-        phone: '+992901111111',
-        fullName: 'Зарина Аминова',
-        code: 'T001',
-        rate: 45,
-      },
-      {
-        email: 'teacher2@kindergarten.tj',
-        phone: '+992902222222',
-        fullName: 'Мадина Каримова',
-        code: 'T002',
-        rate: 50,
-      },
-      {
-        email: 'teacher3@kindergarten.tj',
-        phone: '+992903333333',
-        fullName: 'Шахноза Турсунова',
-        code: 'T003',
-        rate: 55,
-      },
-      {
-        email: 'teacher4@kindergarten.tj',
-        phone: '+992904444444',
-        fullName: 'Гулнора Назарова',
-        code: 'T004',
-        rate: 50,
-      },
-    ]
-
-    const results: Array<{ email: string; phone: string; action: string }> = []
-
-    for (const t of teachers) {
-      const existing = await this.prisma.user.findUnique({
-        where: { email: t.email },
-      })
-
-      if (existing) {
-        await this.prisma.user.update({
-          where: { id: existing.id },
-          data: {
-            phone: t.phone,
-            terminalCode: t.code,
-            salaryMode: 'HOURLY',
-            hourlyRate: t.rate as any,
-            workNorm: 176,
-            kindergartenId: kindergarten.id,
-            isActive: true,
-          },
-        })
-        results.push({ email: t.email, phone: t.phone, action: 'updated' })
-      } else {
-        await this.prisma.user.create({
-          data: {
-            email: t.email,
-            phone: t.phone,
-            passwordHash: pwHash,
-            fullName: t.fullName,
-            role: 'TEACHER',
-            isActive: true,
-            kindergartenId: kindergarten.id,
-            terminalCode: t.code,
-            salaryMode: 'HOURLY',
-            hourlyRate: t.rate as any,
-            workNorm: 176,
-          },
-        })
-        results.push({ email: t.email, phone: t.phone, action: 'created' })
-      }
-    }
-
-    this.logger.log(`[demo] setup teachers: ${JSON.stringify(results)}`)
-    return {
-      success: true,
-      kindergartenId: kindergarten.id,
-      password: 'Teacher123456!',
-      results,
-    }
   }
 }
 

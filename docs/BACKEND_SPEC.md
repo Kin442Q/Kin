@@ -480,7 +480,6 @@ name=refreshToken; httpOnly; secure(prod); sameSite=strict; path=/api/v1/auth; e
 | PATCH `/:id` | SA, A. Коррекция записи (пересчёт минут). |
 | DELETE `/:id` | SA, A. 204. |
 | PATCH `/teacher/:id/salary` | SA, A. `{salaryMode?, hourlyRate?, monthlySalaryFixed?, workNorm?}` |
-| POST `/setup-demo-teachers` | SUPER_ADMIN. Идемпотентно создаёт 4 демо-учителя. |
 
 ### time/terminal — webhook терминала
 | POST `/time/terminal/webhook` | **Public**, заголовок `X-Terminal-Api-Key`. См. §9.5. |
@@ -711,8 +710,7 @@ isProfitable  = netProfit >= 0
 - **Логи:** структурные (JSON в stdout), редактировать `authorization`/`cookie` заголовки.
 - **Swagger:** в не-prod поднимать UI на `/api/docs` (Bearer auth).
 - **Graceful shutdown:** закрывать соединения БД/Redis.
-- **Сиды/демо:** `prisma/seed.ts` (тестовые данные), `POST /time/setup-demo-teachers`
-  (4 демо-учителя, пароль `Teacher123456!`). Это удобно повторить для приёмочного тестирования.
+- **Сиды/демо:** `prisma/seed.ts` (тестовые данные). Готовых учётных записей с известными паролями в репозитории нет.
 - **Тесты-ориентиры:** в оригинале покрыты разделение каналов чата, доступ ролей, «напоминание
   об оплате — только админ», финансовые формулы, гварды. Эти инварианты — обязательны к
   воспроизведению.

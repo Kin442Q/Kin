@@ -110,7 +110,7 @@ export default function AdminMeetingsScreen() {
       reload()
       Alert.alert(
         uiText("Создано"),
-        uiText("Родителям {0} будет отправлено уведомление в Telegram.", L.isSchool ? uiText("класса") : uiText("группы")),
+        uiText("Родителям {0} будет отправлено уведомление.", L.isSchool ? uiText("класса") : uiText("группы")),
       )
     } catch (e: any) {
       notifyError(e)
@@ -284,7 +284,7 @@ export default function AdminMeetingsScreen() {
         <Btn block size="lg" loading={saving} onPress={submit}>
           {" " + uiText("Создать и оповестить") + " "}</Btn>
         <Text style={styles.hint}>
-          {" " + uiText("Родителям") + " "}{L.isSchool ? uiText("класса") : uiText("группы")} {" " + uiText("отправится сообщение в Telegram (если настроен бот).") + " "}</Text>
+          {" " + uiText("Родителям") + " "}{L.isSchool ? uiText("класса") : uiText("группы")} {" " + uiText("отправится уведомление в приложении.") + " "}</Text>
       </BottomModal>
     </Screen>
   )

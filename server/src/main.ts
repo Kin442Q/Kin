@@ -8,6 +8,7 @@ import cookieParser from 'cookie-parser'
 
 import { AppModule } from './app.module'
 import { parseTrustProxy } from './common/trust-proxy'
+import { corsOriginCallback } from './common/cors-origins'
 import { registerExceptionFilters } from './common/filters/register-filters'
 import { ErrorAlertsService } from './modules/monitoring/error-alerts.service'
 import { installProcessHandlers } from './modules/monitoring/process-handlers'
@@ -32,44 +33,11 @@ async function bootstrap() {
   // Безопасность HTTP-заголовков
   app.use(helmet())
   app.use(cookieParser())
-  // CORS: явный список из env + автоматически разрешаем localhost (dev)
-  // и *.netlify.app (preview/prod деплои), чтобы не настраивать вручную.
-  const configuredOrigins = config.get<string[]>('corsOrigin') || []
+  // CORS: только точные адреса (CORS_ORIGIN, APP_URL, tahlilgar.cyou). Шаблоны вроде *.github.io или
+  // *.pages.dev не принимаем: на них любой заводит бесплатную страницу и забирает вход у пользователя.
+  // Чужой адрес просто не получает разрешения (без ошибки 500).
   app.enableCors({
-    origin: (origin, callback) => {
-      // Прямые запросы без origin (curl, Postman) — разрешаем
-      if (!origin) return callback(null, true)
-
-      // Точное совпадение с env-списком
-      if (configuredOrigins.includes(origin)) return callback(null, true)
-
-      // Любой localhost / 127.0.0.1 (для разработки)
-      if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) {
-        return callback(null, true)
-      }
-
-      // Любой *.netlify.app (включая preview-деплои)
-      if (/^https:\/\/[\w-]+\.netlify\.app$/.test(origin)) {
-        return callback(null, true)
-      }
-
-      // Любой *.up.railway.app
-      if (/^https:\/\/[\w-]+\.up\.railway\.app$/.test(origin)) {
-        return callback(null, true)
-      }
-
-      // Любой *.github.io (GitHub Pages)
-      if (/^https:\/\/[\w-]+\.github\.io$/.test(origin)) {
-        return callback(null, true)
-      }
-
-      // Любой *.pages.dev (Cloudflare Pages)
-      if (/^https:\/\/[\w-]+\.pages\.dev$/.test(origin)) {
-        return callback(null, true)
-      }
-
-      callback(new Error(`CORS: origin ${origin} не разрешён`))
-    },
+    origin: corsOriginCallback,
     credentials: true,
   })
 

@@ -123,7 +123,7 @@ export default function MeetingsPage() {
       setOpen(false)
       form.resetFields()
       message.success(
-        uiText("Собрание создано — родители получат Telegram-уведомление ({0})", created.group?.name || uiText("группа")),
+        uiText("Собрание создано — родители получат уведомление ({0})", created.group?.name || uiText("группа")),
       )
       await load()
     } catch (err: any) {
@@ -158,7 +158,7 @@ export default function MeetingsPage() {
         title={uiText("Родительские собрания")}
         icon={<Megaphone size={22} strokeWidth={2} />}
         iconAccent="yellow"
-        description={uiText("Создавайте собрания для группы — родители автоматически получат уведомление в Telegram")}
+        description={uiText("Создавайте собрания для группы — родители автоматически получат уведомление")}
         actions={
           <Space wrap>
             {!isTeacher && (
@@ -468,7 +468,7 @@ export default function MeetingsPage() {
             />
           </Form.Item>
           <div style={{ fontSize: 12, opacity: 0.65 }}>
-            {" " + uiText("После создания все родители группы, привязавшие телефон к Telegram-боту, получат уведомление автоматически.") + " "}</div>
+            {" " + uiText("После создания все родители группы получат уведомление автоматически.") + " "}</div>
         </Form>
       </Modal>
     </div>
