@@ -30,7 +30,6 @@ import { AnalyticsModule } from './modules/analytics/analytics.module'
 import { NotificationsModule } from './modules/notifications/notifications.module'
 import { HealthModule } from './modules/health/health.module'
 import { MonitoringModule } from './modules/monitoring/monitoring.module'
-import { TelegramModule } from './modules/telegram/telegram.module'
 import { MeetingsModule } from './modules/meetings/meetings.module'
 import { TimeTrackingModule } from './modules/time-tracking/time-tracking.module'
 import { ParentModule } from './modules/parent/parent.module'
@@ -61,6 +60,7 @@ import { JwtAuthGuard } from './common/guards/jwt-auth.guard'
 import { DemoReadOnlyGuard } from './common/guards/demo-readonly.guard'
 import { ViewerDenyGuard } from './common/guards/viewer-deny.guard'
 import { LoggingInterceptor } from './common/interceptors/logging.interceptor'
+import { scrubUrl } from './common/log-scrub'
 
 @Module({
   imports: [
@@ -75,7 +75,21 @@ import { LoggingInterceptor } from './common/interceptors/logging.interceptor'
           process.env.NODE_ENV !== 'production'
             ? { target: 'pino-pretty', options: { singleLine: true } }
             : undefined,
-        redact: ['req.headers.authorization', 'req.headers.cookie'],
+        // В журнал не попадают токены: заголовки входа, cookie (и Set-Cookie в ответе с refresh-токеном),
+        // ключ терминала и одноразовые токены в адресе запроса.
+        redact: {
+          paths: [
+            'req.headers.authorization',
+            'req.headers.cookie',
+            'req.headers["x-terminal-api-key"]',
+            'res.headers["set-cookie"]',
+            'req.params.token',
+            'req.query.token',
+            'req.url',
+          ],
+          censor: (value: unknown, path: string[]) =>
+            path[path.length - 1] === 'url' ? scrubUrl(String(value)) : '[Redacted]',
+        },
       },
     }),
     ThrottlerModule.forRootAsync({
@@ -112,7 +126,6 @@ import { LoggingInterceptor } from './common/interceptors/logging.interceptor'
     AnalyticsModule,
     NotificationsModule,
     HealthModule,
-    TelegramModule,
     MeetingsModule,
     TimeTrackingModule,
     ParentModule,

@@ -77,11 +77,6 @@ export const configuration = () => ({
     noScheduleTime: process.env.GRADE_FOLLOWUP_NO_SCHEDULE_TIME,
   },
 
-  telegram: {
-    botToken: process.env.TELEGRAM_BOT_TOKEN,
-    chatId: process.env.TELEGRAM_CHAT_ID,
-  },
-
   // Хранилище загруженных файлов (материалы урока, библиотека).
   storage: {
     driver: process.env.STORAGE_DRIVER ?? 'local',

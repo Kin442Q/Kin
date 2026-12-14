@@ -14,6 +14,7 @@ import { Server, Socket } from 'socket.io'
 
 import { PrismaService } from '../../infrastructure/prisma/prisma.service'
 import { canAccessConversation, chatClassIds, CHAT_CLASS_SELECT } from './chat-access'
+import { corsOriginCallback } from '../../common/cors-origins'
 
 interface AuthedSocket extends Socket {
   userId?: string
@@ -37,7 +38,8 @@ interface AuthedSocket extends Socket {
  */
 @Injectable()
 @WebSocketGateway({
-  cors: { origin: true, credentials: true },
+  // Только наш сайт (см. common/cors-origins.ts); приложение шлёт запросы без Origin.
+  cors: { origin: corsOriginCallback, credentials: true },
   // тот же путь по умолчанию /socket.io
 })
 export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
@@ -64,6 +66,15 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
       const payload = await this.jwt.verifyAsync(token, {
         secret: this.config.get<string>('jwt.accessSecret'),
       })
+      // Отключённый пользователь не должен слушать чат, пока у него не истёк токен доступа.
+      const account = await this.prisma.user.findUnique({
+        where: { id: payload.sub },
+        select: { isActive: true },
+      })
+      if (!account?.isActive) {
+        client.disconnect()
+        return
+      }
       client.userId = payload.sub
       client.role = payload.role
       client.kindergartenId = payload.kindergartenId ?? null

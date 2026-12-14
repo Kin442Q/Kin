@@ -336,6 +336,13 @@ describe('KindergartensService', () => {
     })
   })
 
+  it('директор не может отключить свою школу через isActive', async () => {
+    prisma.kindergarten.findUnique.mockResolvedValue({ id: 'k1' })
+    prisma.kindergarten.update.mockResolvedValue({})
+    await expect(service.updateMine(tenantAdmin, { isActive: false, name: 'Новое' } as never)).resolves.toBeDefined()
+    expect(prisma.kindergarten.update.mock.calls[0][0].data).toEqual({ name: 'Новое' })
+  })
+
   describe('resendOwnerInvite — повторное письмо директору', () => {
     const owner = { id: 'o1', email: 'ivan@kg.tj', fullName: 'Иван Иванов', role: 'SUPER_ADMIN', kindergartenId: 'k1', lastLoginAt: null }
 

@@ -54,7 +54,7 @@ export class MeetingsController {
   @Post()
   @ApiOperation({
     summary:
-      'Создать родительское собрание и разослать Telegram-уведомления родителям группы',
+      'Создать родительское собрание и разослать push-уведомления родителям группы',
   })
   create(@CurrentUser() user: AuthUser, @Body() dto: CreateMeetingDto) {
     return this.service.create(user, dto)

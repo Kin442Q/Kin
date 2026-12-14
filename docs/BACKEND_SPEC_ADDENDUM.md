@@ -70,7 +70,7 @@ JwtAuthGuard → DemoReadOnlyGuard → ThrottlerGuard → LoggingInterceptor
 «Maktab»») и наполняет:
 - 3 класса (5 А / 5 Б / 11 Г), `capacity=30`, `fixedMonthlyExpense=8000`, индивидуальные `monthlyFee`;
 - пользователи: `demo-admin@maktab.tj` (ADMIN) и `demo-teacher@maktab.tj` (TEACHER, ведёт все 3
-  класса через M:N), пароль обоих — `Demo123456!`;
+  класса через M:N), пароль задаётся при запуске сида (SEED_PASSWORD или случайный);
 - 5 предметов; 4 четверти (`QUARTER`) относительно «сегодня» (третья — текущая);
 - по 8 учеников на класс + оплата за текущий месяц (часть `paid`);
 - расписание (4 урока × будни на класс); оценки и посещаемость за текущую четверть;

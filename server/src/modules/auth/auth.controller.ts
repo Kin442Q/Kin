@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  ForbiddenException,
   Get,
   HttpCode,
   Param,
@@ -25,6 +26,7 @@ import { ConfirmEmailChangeDto } from './dto/confirm-email-change.dto'
 import { EmailChangeService } from '../email-change/email-change.service'
 import { PasswordTokensService } from '../password-tokens/password-tokens.service'
 import { Public } from '../../common/decorators/public.decorator'
+import { isOriginAllowed, refreshCookieSameSite } from '../../common/cors-origins'
 import { AllowViewer } from '../../common/decorators/allow-viewer.decorator'
 import { CurrentUser } from '../../common/decorators/current-user.decorator'
 import type { AuthUser } from '../../common/types/jwt-payload'
@@ -42,6 +44,9 @@ export class AuthController {
 
   // ---------------- Login --------------------------------------
   @Public()
+  // Подбор пароля: с одного адреса не чаще 20 раз в минуту (школы входят с общего адреса, поэтому не жёстче); ещё есть
+  // счётчики по аккаунту в AuthService.
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
   @Post('login')
   @HttpCode(200)
   @ApiOperation({ summary: 'Логин по email/password' })
@@ -55,7 +60,7 @@ export class AuthController {
       ip: req.ip,
     })
 
-    this.setRefreshCookie(res, result.refreshToken, result.refreshTokenExpiresAt)
+    this.setRefreshCookie(req, res, result.refreshToken, result.refreshTokenExpiresAt)
     return this.tokenBody(req, result)
   }
 
@@ -75,12 +80,13 @@ export class AuthController {
       userAgent: req.headers['user-agent'],
       ip: req.ip,
     })
-    this.setRefreshCookie(res, result.refreshToken, result.refreshTokenExpiresAt)
+    this.setRefreshCookie(req, res, result.refreshToken, result.refreshTokenExpiresAt)
     return this.tokenBody(req, result)
   }
 
   // ---------------- Demo login (живое демо) --------------------
   @Public()
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @Post('demo-login')
   @HttpCode(200)
   @ApiOperation({ summary: 'Войти в живое демо (учреждение isDemo, read-only)' })
@@ -92,7 +98,7 @@ export class AuthController {
       userAgent: req.headers['user-agent'],
       ip: req.ip,
     })
-    this.setRefreshCookie(res, result.refreshToken, result.refreshTokenExpiresAt)
+    this.setRefreshCookie(req, res, result.refreshToken, result.refreshTokenExpiresAt)
     return this.tokenBody(req, result)
   }
 
@@ -133,12 +139,16 @@ export class AuthController {
   @Post('refresh')
   @HttpCode(200)
   async refresh(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    // Защита от чужих страниц: обновление входа принимаем только от нашего сайта (или от приложения без Origin).
+    if (!isOriginAllowed(req.headers.origin)) {
+      throw new ForbiddenException('Недопустимый источник запроса')
+    }
     const payload = req.user as { sub: string; jti: string; raw: string }
     const tokens = await this.auth.refresh(payload, {
       userAgent: req.headers['user-agent'],
       ip: req.ip,
     })
-    this.setRefreshCookie(res, tokens.refreshToken, tokens.refreshTokenExpiresAt)
+    this.setRefreshCookie(req, res, tokens.refreshToken, tokens.refreshTokenExpiresAt)
     return this.tokenBody(req, tokens)
   }
 
@@ -196,7 +206,7 @@ export class AuthController {
       userAgent: req.headers['user-agent'],
       ip: req.ip,
     })
-    this.setRefreshCookie(res, result.refreshToken, result.refreshTokenExpiresAt)
+    this.setRefreshCookie(req, res, result.refreshToken, result.refreshTokenExpiresAt)
     return this.tokenBody(req, result)
   }
 
@@ -263,16 +273,15 @@ export class AuthController {
       : base
   }
 
-  private setRefreshCookie(res: Response, token: string, expiresAt: Date) {
+  private setRefreshCookie(req: Request, res: Response, token: string, expiresAt: Date) {
     const isProd = process.env.NODE_ENV === 'production'
     res.cookie('refreshToken', token, {
       httpOnly: true,
-      // В проде фронт и бэкенд на разных доменах (GitHub Pages ↔ Railway),
-      // поэтому cookie должна быть SameSite=None; Secure — иначе браузер
-      // не отправит её на cross-site запрос /auth/refresh. В деве (один хост)
-      // — Lax, без Secure (http).
+      // Сайт (tahlilgar.cyou) и API (api.tahlilgar.cyou) — один «сайт» для браузера, поэтому cookie
+      // SameSite=Lax: чужие страницы не смогут отправить её вообще. None остаётся только если сайт и API
+      // на разных доменах (тогда Secure обязателен). В деве — Lax без Secure (http).
       secure: isProd,
-      sameSite: isProd ? 'none' : 'lax',
+      sameSite: refreshCookieSameSite(req.headers.origin, req.hostname, isProd),
       path: '/api/v1/auth',
       expires: expiresAt,
     })

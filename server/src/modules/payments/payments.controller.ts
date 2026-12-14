@@ -43,7 +43,7 @@ export class PaymentsController {
   @Post('upsert')
   @ApiOperation({
     summary:
-      'Создать/обновить платёж по [studentId+month]. При paid:true шлёт Telegram.',
+      'Создать/обновить платёж по [studentId+month]. При paid:true родителям уходит push.',
   })
   upsert(
     @CurrentUser() user: AuthUser,

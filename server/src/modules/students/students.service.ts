@@ -362,6 +362,16 @@ export class StudentsService {
     if (user.role === 'TEACHER' && dto.groupId && dto.groupId !== existing.groupId) {
       throw new ForbiddenException('Нельзя сменить группу')
     }
+    // Перевод в другой класс — только в класс этой же школы
+    if (dto.groupId && dto.groupId !== existing.groupId) {
+      const target = await this.prisma.group.findUnique({
+        where: { id: dto.groupId },
+        select: { kindergartenId: true },
+      })
+      if (!target || target.kindergartenId !== existing.kindergartenId) {
+        throw new NotFoundException('Группа не найдена')
+      }
+    }
 
     this.logger.log(
       `[students.update] id=${id} monthlyFee=${dto.monthlyFee} (type ${typeof dto.monthlyFee})`,

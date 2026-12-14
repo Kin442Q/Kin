@@ -4511,10 +4511,6 @@
     "en": "Could not load meetings",
     "tg": "Боркунии маҷлисҳо муяссар нашуд"
   },
-  "Собрание создано — родители получат Telegram-уведомление ({0})": {
-    "en": "Meeting created — parents will receive a Telegram notification ({0})",
-    "tg": "Маҷлис сохта шуд — волидон дар Telegram огоҳӣ мегиранд ({0})"
-  },
   "Не удалось создать собрание": {
     "en": "Could not create the meeting",
     "tg": "Сохтани маҷлис муяссар нашуд"
@@ -4526,10 +4522,6 @@
   "Родительские собрания": {
     "en": "Parent meetings",
     "tg": "Маҷлисҳои волидон"
-  },
-  "Создавайте собрания для группы — родители автоматически получат уведомление в Telegram": {
-    "en": "Create group meetings and parents will be notified automatically via Telegram",
-    "tg": "Барои гурӯҳ маҷлис созед — волидон дар Telegram худкор огоҳӣ мегиранд"
   },
   "Все группы": {
     "en": "All groups",
@@ -4602,10 +4594,6 @@
   "Что обсудим": {
     "en": "Discussion topics",
     "tg": "Мавзӯъҳои муҳокима"
-  },
-  "После создания все родители группы, привязавшие телефон к Telegram-боту, получат уведомление автоматически.": {
-    "en": "After creation, all group parents linked to the Telegram bot will be notified automatically.",
-    "tg": "Пас аз сохтан ҳамаи волидони гурӯҳ, ки телефонро ба боти Telegram пайвастаанд, худкор огоҳӣ мегиранд."
   },
   "Завтрак": {
     "en": "Breakfast",
@@ -4935,14 +4923,6 @@
     "en": "Payment recorded",
     "tg": "Пардохт сабт шуд"
   },
-  "Родители не зарегистрированы в боте": {
-    "en": "Parents are not registered with the bot",
-    "tg": "Волидон дар бот сабт нашудаанд"
-  },
-  "Нет телефона родителей": {
-    "en": "No parent phone number",
-    "tg": "Телефони волидон нест"
-  },
   "Отправлено {0} напоминаний из {1} должников": {
     "en": "Sent {0} reminders to {1} debtors",
     "tg": "Ба {1} қарздор {0} ёдрасӣ фиристода шуд"
@@ -4962,10 +4942,6 @@
   "Платежи за {0}": {
     "en": "Payments for {0}",
     "tg": "Пардохтҳо барои {0}"
-  },
-  "Отправить Telegram напоминания всем должникам": {
-    "en": "Send Telegram reminders to all debtors",
-    "tg": "Фиристодани ёдрасии Telegram ба ҳамаи қарздорон"
   },
   "Напомнить ({0})": {
     "en": "Remind ({0})",
@@ -5051,10 +5027,6 @@
     "en": "Total debt:",
     "tg": "Маблағи қарз:"
   },
-  "💡 Напоминания будут отправлены только тем родителям, у которых привязан Telegram Chat ID.": {
-    "en": "💡 Reminders will only be sent to parents with a linked Telegram Chat ID.",
-    "tg": "💡 Ёдрасиҳо танҳо ба волидоне мераванд, ки Telegram Chat ID-ро пайвастаанд."
-  },
   "Должников": {
     "en": "Debtors",
     "tg": "Қарздорон"
@@ -5062,10 +5034,6 @@
   "Отправлено": {
     "en": "Sent",
     "tg": "Фиристода шуд"
-  },
-  "Без Telegram": {
-    "en": "No Telegram",
-    "tg": "Бе Telegram"
   },
   "Детали:": {
     "en": "Details:",
@@ -6903,10 +6871,6 @@
     "en": "Created",
     "tg": "Сохта шуд"
   },
-  "Родителям {0} будет отправлено уведомление в Telegram.": {
-    "en": "Parents of {0} will receive a Telegram notification.",
-    "tg": "Волидони {0} дар Telegram огоҳӣ мегиранд."
-  },
   "группы": {
     "en": "groups",
     "tg": "гурӯҳ"
@@ -6942,10 +6906,6 @@
   "Родителям": {
     "en": "Parents",
     "tg": "Ба волидон"
-  },
-  "отправится сообщение в Telegram (если настроен бот).": {
-    "en": "a Telegram message will be sent (if the bot is configured).",
-    "tg": "дар Telegram паём меравад (агар бот танзим шуда бошад)."
   },
   "не оплатили": {
     "en": "unpaid",
@@ -11498,5 +11458,37 @@
   "Класс из списка изменений не найден в школе": {
     "en": "A class from the list of changes was not found in the school",
     "tg": "Синфи аз рӯйхати тағйирот дар мактаб ёфт нашуд"
+  },
+  "Собрание создано — родители получат уведомление ({0})": {
+    "en": "Meeting created — parents will be notified ({0})",
+    "tg": "Маҷлис сохта шуд — волидон огоҳӣ мегиранд ({0})"
+  },
+  "Создавайте собрания для группы — родители автоматически получат уведомление": {
+    "en": "Create group meetings and parents will be notified automatically",
+    "tg": "Барои гурӯҳ маҷлис созед — волидон худкор огоҳӣ мегиранд"
+  },
+  "После создания все родители группы получат уведомление автоматически.": {
+    "en": "After creation, all group parents will be notified automatically.",
+    "tg": "Пас аз сохтан ҳамаи волидони гурӯҳ худкор огоҳӣ мегиранд."
+  },
+  "Отправить напоминания об оплате всем должникам": {
+    "en": "Send payment reminders to all debtors",
+    "tg": "Ёдраскунии пардохтро ба ҳамаи қарздорон фиристед"
+  },
+  "💡 Напоминания получат только родители, у которых есть аккаунт в приложении.": {
+    "en": "💡 Only parents with an app account will receive reminders.",
+    "tg": "💡 Ёдраскунӣ танҳо ба волидоне мерасад, ки дар барнома ҳисоб доранд."
+  },
+  "Пропущено": {
+    "en": "Skipped",
+    "tg": "Гузаронида шуд"
+  },
+  "Родителям {0} будет отправлено уведомление.": {
+    "en": "Parents of {0} will receive a notification.",
+    "tg": "Ба волидони {0} огоҳӣ фиристода мешавад."
+  },
+  "отправится уведомление в приложении.": {
+    "en": "a notification will be sent in the app.",
+    "tg": "дар барнома огоҳӣ фиристода мешавад."
   }
 }

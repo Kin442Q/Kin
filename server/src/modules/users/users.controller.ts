@@ -10,6 +10,7 @@ import {
   Req,
 } from '@nestjs/common'
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger'
+import { IsBoolean } from 'class-validator'
 import { UsersService } from './users.service'
 import { Roles } from '../../common/decorators/roles.decorator'
 import { RolesGuard } from '../../common/guards/roles.guard'
@@ -18,6 +19,10 @@ import { Feature } from '../../common/decorators/feature.decorator'
 
 interface RequestWithUser {
   user: AuthUser
+}
+
+class SetActiveDto {
+  @IsBoolean() isActive!: boolean
 }
 
 @ApiTags('users')
@@ -97,10 +102,10 @@ export class UsersController {
   setActive(
     @Req() req: RequestWithUser,
     @Param('id') id: string,
-    @Body() body: { isActive: boolean },
+    @Body() body: SetActiveDto,
   ) {
     return this.service.setActive(
-      { kindergartenId: req.user.kindergartenId },
+      { kindergartenId: req.user.kindergartenId, sub: req.user.sub, role: req.user.role },
       id,
       body.isActive,
     )

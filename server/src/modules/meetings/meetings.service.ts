@@ -8,7 +8,6 @@ import {
 import { Prisma } from '@prisma/client'
 import dayjs from 'dayjs'
 import { PrismaService } from '../../infrastructure/prisma/prisma.service'
-import { TelegramLinkService } from '../telegram/telegram-link.service'
 import { PushService } from '../push/push.module'
 import type { AuthUser } from '../../common/types/jwt-payload'
 
@@ -33,7 +32,6 @@ export class MeetingsService {
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly telegram: TelegramLinkService,
     private readonly push: PushService,
   ) {}
 
@@ -83,7 +81,7 @@ export class MeetingsService {
   }
 
   /**
-   * Создать собрание + сразу разослать Telegram-уведомления родителям группы.
+   * Создать собрание + сразу разослать push-уведомления родителям группы.
    */
   async create(user: AuthUser, dto: CreateMeetingDto) {
     if (!dto.groupId) throw new BadRequestException('groupId обязателен')
@@ -128,13 +126,6 @@ export class MeetingsService {
       include: {
         group: { select: { id: true, name: true, color: true } },
       },
-    })
-
-    // Уведомление в Telegram (асинхронно — ошибки не блокируют создание)
-    this.notifyParents(meeting).catch((e) => {
-      this.logger.error(
-        `[meetings] notifyParents failed: ${e?.message || e}`,
-      )
     })
 
     // Push-уведомление родителям группы
@@ -215,44 +206,5 @@ export class MeetingsService {
 
     await this.prisma.meeting.delete({ where: { id } })
     return { success: true }
-  }
-
-  // --------------------------------------------------------------
-  // Notification
-  // --------------------------------------------------------------
-
-  private async notifyParents(meeting: {
-    id: string
-    groupId: string
-    title: string
-    scheduledAt: Date
-    location: string | null
-    description: string | null
-    group: { name: string }
-  }) {
-    const students = await this.prisma.student.findMany({
-      where: { groupId: meeting.groupId, status: 'ACTIVE' },
-      select: { motherPhone: true, fatherPhone: true },
-    })
-
-    const phones = students
-      .flatMap((s) => [s.motherPhone, s.fatherPhone])
-      .filter((p): p is string => !!p)
-
-    if (phones.length === 0) {
-      this.logger.log(
-        `[meetings] notifyParents: в группе ${meeting.groupId} нет телефонов родителей`,
-      )
-      return
-    }
-
-    await this.telegram.sendMeetingNotification({
-      phones,
-      groupName: meeting.group.name,
-      title: meeting.title,
-      scheduledAt: meeting.scheduledAt,
-      location: meeting.location,
-      description: meeting.description,
-    })
   }
 }
