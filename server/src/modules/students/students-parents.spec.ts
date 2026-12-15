@@ -115,3 +115,66 @@ describe('StudentsService.addParent — родитель без пароля о�
     expect(access.newSecret).not.toHaveBeenCalled()
   })
 })
+
+describe('StudentsService — родители: основной ребёнок и дополнительные (один аккаунт на номер)', () => {
+  let service: StudentsService
+  let prisma: PrismaMock
+
+  beforeEach(async () => {
+    prisma = createPrismaMock()
+    const ref = await Test.createTestingModule({
+      providers: [
+        StudentsService,
+        { provide: StudentLinkService, useValue: { link: jest.fn() } },
+        { provide: AccessService, useValue: createAccessMock() },
+        { provide: PrismaService, useValue: prisma },
+      ],
+    }).compile()
+    service = ref.get(StudentsService)
+    prisma.student.findUnique.mockResolvedValue({ id: 'st1', groupId: 'g1', kindergartenId: 'k1' })
+    prisma.student.update.mockResolvedValue({})
+  })
+
+  const parent = (childId: string | null) => ({
+    id: 'p9', role: 'PARENT', kindergartenId: 'k1', fullName: 'Мама', email: 'm@mail.tj', phone: null, isActive: true, childId,
+  })
+
+  it('привязка существующего родителя без основного ребёнка: этот ребёнок становится основным', async () => {
+    prisma.user.findUnique.mockResolvedValue(parent(null))
+    await service.addParent('st1', { existingUserId: 'p9' }, admin)
+    expect(prisma.student.update).toHaveBeenCalledWith({ where: { id: 'st1' }, data: { parents: { connect: { id: 'p9' } } } })
+  })
+
+  it('у родителя уже есть другой основной ребёнок: этот добавляется как дополнительный, первого он не теряет', async () => {
+    prisma.user.findUnique.mockResolvedValue(parent('st0'))
+    await service.addParent('st1', { existingUserId: 'p9' }, admin)
+    expect(prisma.student.update).toHaveBeenCalledWith({ where: { id: 'st1' }, data: { extraParents: { connect: { id: 'p9' } } } })
+  })
+
+  it('родитель, у которого этот ребёнок уже основной: привязка через основную связь, дубля нет', async () => {
+    prisma.user.findUnique.mockResolvedValue(parent('st1'))
+    await service.addParent('st1', { existingUserId: 'p9' }, admin)
+    expect(prisma.student.update).toHaveBeenCalledWith({ where: { id: 'st1' }, data: { parents: { connect: { id: 'p9' } } } })
+  })
+
+  it('список родителей ребёнка: и те, у кого он основной, и те, у кого он второй или третий', async () => {
+    prisma.student.findUnique.mockResolvedValue({
+      id: 'st1', groupId: 'g1', kindergartenId: 'k1',
+      parents: [{ id: 'p1', fullName: 'Мама' }],
+      extraParents: [{ id: 'p2', fullName: 'Папа' }],
+    })
+    const list = await service.listParents('st1', admin)
+    expect(list.map((p: { id: string }) => p.id)).toEqual(['p1', 'p2'])
+    const include = prisma.student.findUnique.mock.calls[0][0].include
+    expect(Object.keys(include).sort()).toEqual(['extraParents', 'parents'])
+  })
+
+  it('отвязать родителя: снимается и основная, и дополнительная связь', async () => {
+    prisma.user.findUnique.mockResolvedValue({ childId: 'st5' })
+    await service.removeParent('st1', 'p9', admin)
+    expect(prisma.student.update).toHaveBeenCalledWith({
+      where: { id: 'st1' },
+      data: { parents: { disconnect: { id: 'p9' } }, extraParents: { disconnect: { id: 'p9' } } },
+    })
+  })
+})

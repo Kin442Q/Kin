@@ -5,6 +5,14 @@
  */
 export type AppConfig = ReturnType<typeof configuration>
 
+/** Целое число больше нуля из строки окружения; всё остальное (пусто, буквы, 0, 1.5) — undefined. */
+export function positiveInt(raw: string | undefined): number | undefined {
+  const s = (raw ?? '').trim()
+  if (!/^\d+$/.test(s)) return undefined
+  const n = Number(s)
+  return Number.isSafeInteger(n) && n > 0 ? n : undefined
+}
+
 export const configuration = () => ({
   env: process.env.NODE_ENV ?? 'development',
   port: parseInt(process.env.PORT ?? '4000', 10),
@@ -57,6 +65,18 @@ export const configuration = () => ({
     from: process.env.MAIL_FROM || 'Мактаби ман <no-reply@tahlilgar.cyou>',
     /** Адрес сайта для ссылок в письмах, без слэша на конце. */
     appUrl: (process.env.APP_URL || 'https://tahlilgar.cyou').replace(/\/+$/, ''),
+  },
+
+  // SMS (доступ родителям по номеру телефона). Без SMS_PROVIDER SMS не отправляются.
+  sms: {
+    provider: process.env.SMS_PROVIDER || undefined,
+    apiKey: process.env.SMS_API_KEY || undefined,
+    sender: process.env.SMS_SENDER || undefined,
+    /** SMS_ALIAS_ID: число (id имени отправителя у ROW SMS). Не число или не больше нуля — как будто не задано. */
+    aliasId: positiveInt(process.env.SMS_ALIAS_ID),
+    /** Только для разработки: адаптер «capture» пишет SMS в этот файл. */
+    captureFile: process.env.SMS_CAPTURE_FILE || undefined,
+    production: process.env.NODE_ENV === 'production',
   },
 
   // Письма владельцу, когда на сервере случается ошибка (через запятую). Пусто — оповещения выключены.

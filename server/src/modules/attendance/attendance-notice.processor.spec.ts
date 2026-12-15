@@ -14,6 +14,7 @@ describe('AttendanceNoticeProcessor', () => {
     motherPhone: '+992900000001',
     fatherPhone: null,
     parents: [{ phone: '+992900000002' }, { phone: null }],
+    extraParents: [{ phone: '+992900000003' }],
   }
 
   beforeEach(() => {
@@ -41,10 +42,10 @@ describe('AttendanceNoticeProcessor', () => {
     expect(push.sendToStudentParents.mock.calls[0][1].body).toContain('25.11')
   })
 
-  it('место для SMS вызывается с телефонами родителей (пока заглушка)', async () => {
+  it('место для SMS вызывается с телефонами родителей, в том числе тех, у кого это второй ребёнок (пока заглушка)', async () => {
     await processor.notifyAbsence('s1', '2026-11-25')
     expect(sms.send).toHaveBeenCalledWith(
-      ['+992900000001', '+992900000002'],
+      ['+992900000001', '+992900000002', '+992900000003'],
       expect.stringContaining('отсутствие'),
     )
   })

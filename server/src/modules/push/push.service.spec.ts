@@ -114,6 +114,7 @@ describe('PushService', () => {
     it('sendToStudentParents: M:N и legacy-родители, все получают запись, токены не дублируются', async () => {
       prisma.student.findUnique.mockResolvedValue({
         parents: [{ id: 'p1', expoPushToken: TOKEN_A }],
+        extraParents: [],
       })
       prisma.user.findMany.mockResolvedValue([
         { id: 'p1', expoPushToken: TOKEN_A }, // тот же родитель по старой привязке
@@ -129,12 +130,39 @@ describe('PushService', () => {
 
     it('sendToGroupParents: родители группы получают запись даже без токена', async () => {
       prisma.student.findMany.mockResolvedValue([
-        { parents: [{ id: 'p1', expoPushToken: null }] },
+        { parents: [{ id: 'p1', expoPushToken: null }], extraParents: [] },
       ])
       prisma.user.findMany.mockResolvedValue([])
       await service.sendToGroupParents('g1', { title: 't', body: 'b' })
       expect(prisma.notification.createMany).toHaveBeenCalledTimes(1)
       expect(fetchMock).not.toHaveBeenCalled()
+    })
+
+    it('sendToStudentParents: родитель, у которого этот ребёнок второй или третий (extraKids), тоже получает; один аккаунт — одно уведомление', async () => {
+      prisma.student.findUnique.mockResolvedValue({
+        parents: [{ id: 'p1', expoPushToken: TOKEN_A }],
+        extraParents: [{ id: 'p3', expoPushToken: TOKEN_B }, { id: 'p1', expoPushToken: TOKEN_A }],
+      })
+      prisma.user.findMany.mockResolvedValue([])
+
+      await service.sendToStudentParents('s2', { title: 't', body: 'b' })
+
+      const rows = prisma.notification.createMany.mock.calls[0][0].data
+      expect(rows.map((r: any) => r.userId).sort()).toEqual(['p1', 'p3'])
+      expect(sentMessages()).toHaveLength(2)
+    })
+
+    it('sendToGroupParents: родитель с дополнительным ребёнком в этой группе получает уведомление', async () => {
+      prisma.student.findMany.mockResolvedValue([
+        { parents: [], extraParents: [{ id: 'p3', expoPushToken: TOKEN_B }] },
+        { parents: [{ id: 'p1', expoPushToken: TOKEN_A }], extraParents: [] },
+      ])
+      prisma.user.findMany.mockResolvedValue([])
+
+      await service.sendToGroupParents('g1', { title: 't', body: 'b' })
+
+      const rows = prisma.notification.createMany.mock.calls[0][0].data
+      expect(rows.map((r: any) => r.userId).sort()).toEqual(['p1', 'p3'])
     })
   })
 

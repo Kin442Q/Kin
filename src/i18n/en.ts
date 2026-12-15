@@ -34,7 +34,7 @@ export const en: Record<keyof typeof ru, Msg> = {
   'login.forgot': 'Forgot password?',
   'login.submit': 'Sign in',
   'login.hint':
-    'The school administrator sends an invitation to your email: you choose your own password from the link in the message. The administrator never knows it.',
+    'The school administrator sends an invitation by email or SMS. You choose your permanent password yourself — the administrator never knows it.',
   'login.forgotTitle': 'Restore access',
   'login.forgotBody':
     'Enter the email you sign in with: we will send a link for a new password. If your account has no email, the school administrator receives the request.',

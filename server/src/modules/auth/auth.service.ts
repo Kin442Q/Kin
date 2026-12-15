@@ -24,6 +24,7 @@ import { MailService } from '../mail/mail.service'
 import { resetEmail } from '../mail/mail-templates'
 import { PasswordTokensService, isRealEmail } from '../password-tokens/password-tokens.service'
 import { StudentLinkService } from '../student-links/student-link.service'
+import { normalizeTjPhone, phoneLoginVariants } from '../../common/phone'
 
 const STUDENT_USE_LINK = 'Ученики входят по логину и паролю или по личной ссылке от классного руководителя'
 const STUDENT_NO_PASSWORD =
@@ -32,6 +33,10 @@ const STUDENT_LOGIN_DOMAIN = 'students.local'
 /** Пароль ученика короткий, поэтому подбор ограничен: 10 неверных попыток за 15 минут закрывают вход. */
 const STUDENT_MAX_FAILS = 10
 const STUDENT_FAIL_TTL_SEC = 15 * 60
+/** Вход по телефону: пароль из SMS короткий, поэтому подбор ограничен так же, как у ученика. */
+const PHONE_MAX_FAILS = 10
+const PHONE_FAIL_TTL_SEC = 15 * 60
+
 /** Вход сотрудников: подбор пароля ограничен на пару «адрес + IP» и на сам аккаунт (за 15 минут). */
 const LOGIN_FAIL_TTL_SEC = 15 * 60
 const LOGIN_MAX_ATTEMPTS_PER_IP = 10
@@ -97,16 +102,25 @@ export class AuthService {
     } else {
       // Телефон не уникален между школами (у User нет unique на phone), поэтому
       // берём всех активных с этим номером и выбираем того, чей пароль подошёл.
+      // Номер могли ввести как угодно («92 123 45 67», «+992…»): ищем по всем написаниям.
+      const typed = dto.phone!.trim()
+      const failKey = `phone-login-fails:${normalizeTjPhone(typed) ?? typed.replace(/\D/g, '')}`
+      const fails = (await this.redis.get<number>(failKey)) ?? 0
+      if (fails >= PHONE_MAX_FAILS) {
+        throw new UnauthorizedException('Слишком много неверных попыток. Подождите 15 минут и повторите')
+      }
       const candidates = await this.prisma.user.findMany({
-        where: { phone: dto.phone!.trim(), isActive: true },
+        where: { phone: { in: phoneLoginVariants(typed) }, isActive: true },
       })
       const matched: User[] = []
       for (const c of candidates) {
         if (await bcrypt.compare(dto.password, c.passwordHash)) matched.push(c)
       }
       if (matched.length === 0) {
+        await this.redis.set(failKey, fails + 1, PHONE_FAIL_TTL_SEC)
         throw new UnauthorizedException('Неверный логин или пароль')
       }
+      await this.redis.del(failKey)
       if (matched.length > 1) {
         throw new UnauthorizedException(
           'Этот номер привязан к нескольким аккаунтам — войдите по email',
@@ -263,7 +277,7 @@ export class AuthService {
 
       const user = email
         ? await this.prisma.user.findUnique({ where: { email } })
-        : await this.prisma.user.findFirst({ where: { phone } })
+        : await this.prisma.user.findFirst({ where: { phone: { in: phoneLoginVariants(phone) } } })
       if (!user || !user.isActive) return generic
 
       if (isRealEmail(user.email) && this.mail.isConfigured()) {

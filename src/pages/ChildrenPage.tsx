@@ -41,6 +41,7 @@ import {
 } from '@ant-design/icons'
 import { Baby } from 'lucide-react'
 import ChildParentsModal from '../components/ChildParentsModal'
+import ParentAccessControl from '../components/ParentAccessControl'
 import StudentAccountModal from '../components/StudentAccountModal'
 import ClassLinksModal from '../components/ClassLinksModal'
 import ImportStudentsModal from '../components/ImportStudentsModal'
@@ -944,6 +945,18 @@ export default function ChildrenPage() {
               </Form.Item>
             </Col>
           </Row>
+          {editing && (
+            <Form.Item noStyle shouldUpdate={(a, b) => a.motherPhone !== b.motherPhone}>
+              {() => (
+                <ParentAccessControl
+                  studentId={editing.id}
+                  relation="MOTHER"
+                  savedPhone={editing.motherPhone}
+                  typedPhone={form.getFieldValue('motherPhone')}
+                />
+              )}
+            </Form.Item>
+          )}
           <Row gutter={12}>
             <Col span={12}>
               <Form.Item name="fatherName" label={uiText("Имя папы")}>
@@ -956,6 +969,18 @@ export default function ChildrenPage() {
               </Form.Item>
             </Col>
           </Row>
+          {editing && (
+            <Form.Item noStyle shouldUpdate={(a, b) => a.fatherPhone !== b.fatherPhone}>
+              {() => (
+                <ParentAccessControl
+                  studentId={editing.id}
+                  relation="FATHER"
+                  savedPhone={editing.fatherPhone}
+                  typedPhone={form.getFieldValue('fatherPhone')}
+                />
+              )}
+            </Form.Item>
+          )}
           <Form.Item name="address" label={uiText("Адрес")}>
             <Input />
           </Form.Item>

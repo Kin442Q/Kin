@@ -107,10 +107,6 @@
     "en": "Sign in",
     "tg": "Ворид шудан"
   },
-  "Администратор школы присылает приглашение на email: по ссылке из письма вы сами придумываете пароль. Администратор его не знает.": {
-    "en": "The school administrator sends an invitation to your email: you choose your own password from the link in the message. The administrator never knows it.",
-    "tg": "Маъмури мактаб ба email-и шумо даъватнома мефиристад: паролро худатон тавассути истиноди мактуб муқаррар мекунед. Маъмур онро намедонад."
-  },
   "Восстановление доступа": {
     "en": "Restore access",
     "tg": "Барқарор кардани дастрасӣ"
@@ -2002,10 +1998,6 @@
   "Вы вошли по временному паролю": {
     "en": "You signed in with a temporary password",
     "tg": "Шумо бо рамзи муваққатӣ ворид шудед"
-  },
-  "Его знает администратор, поэтому его нужно заменить на свой. Введите временный пароль и придумайте новый.": {
-    "en": "The administrator knows it, so replace it with your own. Enter the temporary password and create a new one.",
-    "tg": "Маъмур ин рамзро медонад, бинобар ин онро иваз кунед. Рамзи муваққатиро ворид карда, рамзи нав созед."
   },
   "Сохранить и продолжить": {
     "en": "Save and continue",
@@ -7075,10 +7067,6 @@
     "en": "Sign in with a personal link",
     "tg": "Воридшавӣ бо пайванди шахсӣ"
   },
-  "Вы вошли по временному паролю. Его знает администратор, поэтому его нужно заменить на свой.": {
-    "en": "You signed in with a temporary password known to the administrator. Replace it with your own.",
-    "tg": "Шумо бо рамзи муваққатии ба маъмур маълум ворид шудед. Онро ба рамзи худ иваз кунед."
-  },
   "Чат с администрацией": {
     "en": "Chat with administration",
     "tg": "Чат бо маъмурият"
@@ -11490,5 +11478,193 @@
   "отправится уведомление в приложении.": {
     "en": "a notification will be sent in the app.",
     "tg": "дар барнома огоҳӣ фиристода мешавад."
+  },
+  "Администратор школы присылает приглашение на email или SMS. Постоянный пароль вы придумываете сами — администратор его не знает.": {
+    "en": "The school administrator sends an invitation by email or SMS. You choose your permanent password yourself — the administrator never knows it.",
+    "tg": "Маъмури мактаб даъватномаро ба email ё SMS мефиристад. Пароли доимиро худатон муқаррар мекунед — маъмур онро намедонад."
+  },
+  "Дать доступ": {
+    "en": "Give access",
+    "tg": "Додани дастрасӣ"
+  },
+  "Мама": {
+    "en": "Mother",
+    "tg": "Модар"
+  },
+  "Папа": {
+    "en": "Father",
+    "tg": "Падар"
+  },
+  "SMS пока не подключены. Пароль родителя не менялся.": {
+    "en": "SMS is not set up yet. The parent's password was not changed.",
+    "tg": "SMS ҳанӯз пайваст нашудааст. Рамзи падару модар иваз нашуд."
+  },
+  "SMS-оператор не принял сообщение (проверьте номер). Пароль родителя не менялся.": {
+    "en": "The SMS operator rejected the message (check the number). The parent's password was not changed.",
+    "tg": "Оператори SMS паёмро қабул накард (рақамро санҷед). Рамзи падару модар иваз нашуд."
+  },
+  "Не удалось связаться с SMS-оператором. Пароль родителя не менялся — попробуйте позже.": {
+    "en": "Could not reach the SMS operator. The parent's password was not changed — try again later.",
+    "tg": "Бо оператори SMS пайваст шудан муяссар нашуд. Рамзи падару модар иваз нашуд — баъдтар кӯшиш кунед."
+  },
+  "SMS ушло, но пароль не удалось сохранить, поэтому он не заработает. Нажмите кнопку ещё раз — придёт новый пароль.": {
+    "en": "The SMS was sent, but the password could not be saved, so it will not work. Press the button again to send a new password.",
+    "tg": "SMS фиристода шуд, аммо рамз захира нашуд ва кор намекунад. Тугмаро боз пахш кунед — рамзи нав мерасад."
+  },
+  "Не удалось выдать доступ": {
+    "en": "Could not give access",
+    "tg": "Дастрасӣ дода нашуд"
+  },
+  "SMS отправлено на {0}": {
+    "en": "SMS sent to {0}",
+    "tg": "SMS ба {0} фиристода шуд"
+  },
+  "SMS на этот номер уже отправлялось. Подождите {0} с.": {
+    "en": "An SMS was just sent to this number. Wait {0} s.",
+    "tg": "SMS ба ин рақам навакак фиристода шуд. {0} сония интизор шавед."
+  },
+  "На сегодня лимит SMS на этот номер исчерпан": {
+    "en": "Today's SMS limit for this number is reached",
+    "tg": "Лимити SMS барои имрӯз барои ин рақам тамом шуд"
+  },
+  "Сохраните карточку: SMS уходит на сохранённый номер": {
+    "en": "Save the card first: the SMS goes to the saved number",
+    "tg": "Аввал корти хонандаро нигоҳ доред: SMS ба рақами захирашуда меравад"
+  },
+  "Номер указан неверно: нужен номер Таджикистана вида +992 XX XXX XX XX": {
+    "en": "The number looks wrong: use a Tajikistan number like +992 XX XXX XX XX",
+    "tg": "Рақам нодуруст аст: рақами Тоҷикистон ба монанди +992 XX XXX XX XX лозим аст"
+  },
+  "Укажите номер и сохраните карточку, чтобы дать доступ": {
+    "en": "Enter a number and save the card to give access",
+    "tg": "Барои додани дастрасӣ рақамро ворид карда, корти хонандаро нигоҳ доред"
+  },
+  "Повтор через {0} с": {
+    "en": "Retry in {0} s",
+    "tg": "Такрор баъди {0} сония"
+  },
+  "SMS отправлено {0}": {
+    "en": "SMS sent {0}",
+    "tg": "SMS фиристода шуд {0}"
+  },
+  "родитель вошёл": {
+    "en": "parent has signed in",
+    "tg": "падару модар ворид шуд"
+  },
+  "родитель ещё не входил": {
+    "en": "parent has not signed in yet",
+    "tg": "падару модар ҳанӯз ворид нашудааст"
+  },
+  "Отправил(а): {0}": {
+    "en": "Sent by: {0}",
+    "tg": "Фиристод: {0}"
+  },
+  "Не отправлено: {0}": {
+    "en": "Not sent: {0}",
+    "tg": "Фиристода нашуд: {0}"
+  },
+  "Доступ ещё не выдавался": {
+    "en": "Access not given yet",
+    "tg": "Дастрасӣ ҳанӯз дода нашудааст"
+  },
+  "Отправить SMS с логином и паролем на {0}?": {
+    "en": "Send an SMS with the login and password to {0}?",
+    "tg": "SMS бо логин ва рамз ба {0} фиристода шавад?"
+  },
+  "Система сама создаст пароль и отправит его на этот номер. Вы пароль не увидите, родитель сменит его при первом входе.": {
+    "en": "The system will create a password and send it to this number. You will not see it; the parent will change it on first sign-in.",
+    "tg": "Низом худаш рамз месозад ва ба ин рақам мефиристад. Шумо рамзро намебинед, падару модар онро ҳангоми воридшавии аввал иваз мекунад."
+  },
+  "Не указан номер мамы. Добавьте его в карточке ученика и сохраните.": {
+    "en": "The mother's number is missing. Add it to the student card and save.",
+    "tg": "Рақами модар нишон дода нашудааст. Онро дар корти хонанда илова карда, нигоҳ доред."
+  },
+  "Не указан номер папы. Добавьте его в карточке ученика и сохраните.": {
+    "en": "The father's number is missing. Add it to the student card and save.",
+    "tg": "Рақами падар нишон дода нашудааст. Онро дар корти хонанда илова карда, нигоҳ доред."
+  },
+  "Номер мамы указан неверно: нужен номер Таджикистана вида +992 XX XXX XX XX. Исправьте его в карточке ученика.": {
+    "en": "The mother's number looks wrong: use a Tajikistan number like +992 XX XXX XX XX. Fix it in the student card.",
+    "tg": "Рақами модар нодуруст аст: рақами Тоҷикистон ба монанди +992 XX XXX XX XX лозим аст. Онро дар корти хонанда ислоҳ кунед."
+  },
+  "Номер папы указан неверно: нужен номер Таджикистана вида +992 XX XXX XX XX. Исправьте его в карточке ученика.": {
+    "en": "The father's number looks wrong: use a Tajikistan number like +992 XX XXX XX XX. Fix it in the student card.",
+    "tg": "Рақами падар нодуруст аст: рақами Тоҷикистон ба монанди +992 XX XXX XX XX лозим аст. Онро дар корти хонанда ислоҳ кунед."
+  },
+  "Аккаунт этого родителя заблокирован: доступ по SMS не выдаётся": {
+    "en": "This parent's account is blocked: access by SMS is not given",
+    "tg": "Ҳисоби ин падару модар баста шудааст: дастрасӣ тавассути SMS дода намешавад"
+  },
+  "На этот номер уже отправлено 5 SMS за сутки. Попробуйте позже.": {
+    "en": "5 SMS have already been sent to this number today. Try again later.",
+    "tg": "Ба ин рақам дар як шабонарӯз 5 SMS фиристода шуд. Баъдтар кӯшиш кунед."
+  },
+  "Вы вошли по временному паролю. Придумайте свой — так войти сможете только вы.": {
+    "en": "You signed in with a temporary password. Choose your own so that only you can sign in.",
+    "tg": "Шумо бо рамзи муваққатӣ ворид шудед. Рамзи худро фикр кунед — ин тавр танҳо шумо ворид шуда метавонед."
+  },
+  "Введите временный пароль из SMS или письма и придумайте новый.": {
+    "en": "Enter the temporary password from the SMS or email and choose a new one.",
+    "tg": "Рамзи муваққатиро аз SMS ё нома ворид кунед ва рамзи нав фикр кунед."
+  },
+  "Выдать новый пароль": {
+    "en": "Issue a new password",
+    "tg": "Додани рамзи нав"
+  },
+  "Отправить SMS с новым паролем на {0}?": {
+    "en": "Send an SMS with a new password to {0}?",
+    "tg": "SMS бо рамзи нав ба {0} фиристода шавад?"
+  },
+  "Прежний пароль перестанет работать, родитель выйдет из приложения. Новый пароль придёт по SMS, вы его не увидите.": {
+    "en": "The old password will stop working and the parent will be signed out of the app. The new password arrives by SMS; you will not see it.",
+    "tg": "Рамзи пешина кор намекунад ва падару модар аз барнома мебарояд. Рамзи нав тавассути SMS мерасад, шумо онро намебинед."
+  },
+  "Добавить ребёнка к аккаунту родителя?": {
+    "en": "Add the child to the parent's account?",
+    "tg": "Кӯдак ба ҳисоби падару модар илова карда шавад?"
+  },
+  "Аккаунт на {0} уже есть (дети: {1}). Ребёнок добавится к нему, пароль не изменится. Родителю уйдёт SMS без пароля.": {
+    "en": "An account for {0} already exists (children: {1}). The child will be added to it; the password will not change. The parent gets an SMS without a password.",
+    "tg": "Ҳисоб барои {0} аллакай ҳаст (кӯдакон: {1}). Кӯдак ба он илова мешавад, рамз тағйир намеёбад. Ба падару модар SMS бе рамз меравад."
+  },
+  "Доступ уже есть: аккаунт {0} (дети: {1})": {
+    "en": "Access already exists: account {0} (children: {1})",
+    "tg": "Дастрасӣ аллакай ҳаст: ҳисоби {0} (кӯдакон: {1})"
+  },
+  "Аккаунт родителя на этот номер уже есть: {0} (дети: {1})": {
+    "en": "A parent account for this number already exists: {0} (children: {1})",
+    "tg": "Ҳисоби падару модар барои ин рақам аллакай ҳаст: {0} (кӯдакон: {1})"
+  },
+  "ещё {0}": {
+    "en": "{0} more",
+    "tg": "боз {0}"
+  },
+  "Ребёнок добавлен к существующему аккаунту. SMS без пароля отправлено на {0}": {
+    "en": "The child was added to the existing account. An SMS without a password was sent to {0}",
+    "tg": "Кӯдак ба ҳисоби мавҷуда илова шуд. SMS бе рамз ба {0} фиристода шуд"
+  },
+  "Новый пароль отправлен по SMS на {0}": {
+    "en": "The new password was sent by SMS to {0}",
+    "tg": "Рамзи нав тавассути SMS ба {0} фиристода шуд"
+  },
+  "Чтобы выдать новый пароль, нажмите «Выдать новый пароль».": {
+    "en": "To issue a new password, press “Issue a new password”.",
+    "tg": "Барои додани рамзи нав «Додани рамзи нав»-ро пахш кунед."
+  },
+  "Аккаунт сейчас на другом номере ({0}). Новый пароль уйдёт на номер из карточки, вход будет по нему.": {
+    "en": "The account currently uses another number ({0}). The new password goes to the number on the card and sign-in will use it.",
+    "tg": "Ҳисоб ҳоло бо рақами дигар аст ({0}). Рамзи нав ба рақами корт меравад ва воридшавӣ бо он мешавад."
+  },
+  "SMS ушло, но ребёнка не удалось добавить к аккаунту родителя. Нажмите кнопку ещё раз.": {
+    "en": "The SMS was sent, but the child could not be added to the parent's account. Press the button again.",
+    "tg": "SMS фиристода шуд, аммо кӯдакро ба ҳисоби падару модар илова кардан натавонист. Тугмаро боз пахш кунед."
+  },
+  "Аккаунта с этим номером ещё нет. Нажмите «Дать доступ».": {
+    "en": "There is no account for this number yet. Press “Give access”.",
+    "tg": "Барои ин рақам ҳисоб ҳанӯз нест. «Додани дастрасӣ»-ро пахш кунед."
+  },
+  "Этот ребёнок ещё не добавлен к аккаунту родителя. Нажмите «Дать доступ».": {
+    "en": "This child has not been added to the parent account yet. Press “Give access”.",
+    "tg": "Ин кӯдак ҳанӯз ба ҳисоби падару модар илова нашудааст. «Додани дастрасӣ»-ро пахш кунед."
   }
 }

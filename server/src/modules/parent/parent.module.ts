@@ -21,6 +21,7 @@ import { CurrentUser } from '../../common/decorators/current-user.decorator'
 import type { AuthUser } from '../../common/types/jwt-payload'
 import { buildStudentTermReport } from '../term-grades/term-grade-report'
 import { missedLessons } from '../attendance/lesson-absences'
+import { kidsOfParent } from '../../common/parent-kids'
 
 /** Prisma Decimal/строка/число → чистый number. */
 function num(v: unknown): number {
@@ -39,7 +40,7 @@ function normPayment<T extends { amount: unknown } | null>(p: T): T {
 /**
  * Парент-API: единая точка доступа для мобильного приложения родителя.
  * Все эндпоинты строго ограничены ребёнком, привязанным к текущему пользователю
- * (через User.childId или Student.parents[]).
+ * (основной — User.childId, остальные — User.extraKids: один аккаунт на номер держит всех детей номера).
  */
 @Injectable()
 class ParentService {
@@ -48,15 +49,12 @@ class ParentService {
     private readonly features: FeaturesService,
   ) {}
 
-  /** Список детей текущего родителя (childId + many-to-many parents). */
+  /** Список детей текущего родителя: основной (childId) и дополнительные (extraKids). */
   async myKids(user: AuthUser) {
     return this.prisma.student.findMany({
       where: {
         status: 'ACTIVE',
-        OR: [
-          { id: user.childId ?? '__none__' },
-          { parents: { some: { id: user.sub } } },
-        ],
+        OR: kidsOfParent(user),
       },
       include: {
         group: {
@@ -71,10 +69,7 @@ class ParentService {
     const kid = await this.prisma.student.findFirst({
       where: {
         id: kidId,
-        OR: [
-          { id: user.childId ?? '__none__' },
-          { parents: { some: { id: user.sub } } },
-        ],
+        OR: kidsOfParent(user),
       },
       include: {
         group: {

@@ -131,8 +131,46 @@ describe('AuthService', () => {
 
       expect(res.accessToken).toBeTruthy()
       expect(prisma.user.findMany).toHaveBeenCalledWith({
-        where: { phone: '+992901112233', isActive: true },
+        where: {
+          phone: { in: expect.arrayContaining(['+992901112233', '992901112233', '901112233']) },
+          isActive: true,
+        },
       })
+    })
+
+    it('вход по телефону: номер, набранный как попало («90 111 22 33»), находит аккаунт', async () => {
+      const hash = await bcrypt.hash('secret123', 4)
+      prisma.user.findMany.mockResolvedValue([{ ...fakeUser, passwordHash: hash }])
+      prisma.user.update.mockResolvedValue(fakeUser)
+      prisma.refreshToken.create.mockResolvedValue({})
+
+      await service.login({ phone: ' 90 111 22 33 ', password: 'secret123' }, {})
+
+      const where = prisma.user.findMany.mock.calls[0][0].where
+      expect(where.phone.in).toEqual(expect.arrayContaining(['90 111 22 33', '+992901112233']))
+    })
+
+    it('вход по телефону: 10 неверных попыток закрывают вход на 15 минут, верный пароль счётчик сбрасывает', async () => {
+      const hash = await bcrypt.hash('right', 4)
+      prisma.user.findMany.mockResolvedValue([{ ...fakeUser, passwordHash: hash }])
+
+      // неверный пароль: счётчик растёт, ключ один и тот же для любого написания номера
+      redis.get.mockResolvedValue(3)
+      await expect(service.login({ phone: '90 111 22 33', password: 'wrong' }, {})).rejects.toThrow(UnauthorizedException)
+      expect(redis.set).toHaveBeenCalledWith('phone-login-fails:+992901112233', 4, 900)
+
+      // лимит исчерпан: даже верный пароль не принимается и до базы не доходим
+      prisma.user.findMany.mockClear()
+      redis.get.mockResolvedValue(10)
+      await expect(service.login({ phone: '+992901112233', password: 'right' }, {})).rejects.toThrow(/Слишком много/)
+      expect(prisma.user.findMany).not.toHaveBeenCalled()
+
+      // верный пароль: счётчик сброшен
+      redis.get.mockResolvedValue(2)
+      prisma.user.update.mockResolvedValue(fakeUser)
+      prisma.refreshToken.create.mockResolvedValue({})
+      await service.login({ phone: '+992901112233', password: 'right' }, {})
+      expect(redis.del).toHaveBeenCalledWith('phone-login-fails:+992901112233')
     })
 
     it('вход по телефону: один номер в двух школах — выбирается тот, чей пароль подошёл', async () => {
@@ -799,6 +837,18 @@ describe('AuthService', () => {
 
       expect(res.ok).toBe(true)
       expect(notifications.send).not.toHaveBeenCalled()
+    })
+
+    it('по телефону: номер, набранный как попало, находит родителя без почты — запрос уходит администраторам', async () => {
+      prisma.user.findFirst.mockResolvedValue({ ...fakeUser, role: 'PARENT', email: 'parent-sms-mother-x@parents.local' })
+      prisma.user.findMany.mockResolvedValue([{ id: 'a1' }])
+
+      await service.requestPasswordReset({ phone: ' 92 123 45 67 ' })
+
+      expect(prisma.user.findFirst.mock.calls[0][0].where.phone.in).toEqual(
+        expect.arrayContaining(['92 123 45 67', '+992921234567']),
+      )
+      expect(notifications.send).toHaveBeenCalledWith('a1', expect.objectContaining({ title: 'Запрос на сброс пароля' }))
     })
 
     it('не ходит в БД, если не указан ни email, ни телефон', async () => {
