@@ -10,16 +10,16 @@ export type ParentRelation = 'MOTHER' | 'FATHER'
 
 /**
  * Почему доступ не выдан. Пароль родителя в этих случаях не менялся (кроме SAVE_FAILED и LINK_FAILED: SMS ушло,
- * а запись в базу не сделана).
+ * а запись в базу не сделана; LINK_FAILED сервер больше не отдаёт, остался для старых записей журнала).
  */
 export type ParentSmsFailReason = 'NOT_CONFIGURED' | 'REJECTED' | 'NETWORK' | 'SAVE_FAILED' | 'LINK_FAILED'
 
 /**
- * Чем закончилось нажатие: CREATED — аккаунт создан, пароль ушёл по SMS; LINKED — ребёнок добавлен к существующему
- * аккаунту, пароль не менялся; PASSWORD_RESET — выдан новый пароль; ALREADY_HAS_ACCESS — ребёнок уже на аккаунте,
- * ничего не отправлялось.
+ * Чем закончилось нажатие (при успехе родителю всегда уходят логин и новый пароль): CREATED — аккаунт создан;
+ * LINKED — ребёнок добавлен к существующему аккаунту, пароль заменён новым; PASSWORD_RESET — ребёнок уже был на
+ * аккаунте, прежний пароль закрыт, новый отправлен.
  */
-export type ParentAccessOutcome = 'CREATED' | 'LINKED' | 'PASSWORD_RESET' | 'ALREADY_HAS_ACCESS'
+export type ParentAccessOutcome = 'CREATED' | 'LINKED' | 'PASSWORD_RESET'
 
 /** Аккаунт родителя: логин и дети (учитель видит имена только детей своих классов, остальных — числом). */
 export interface ParentAccount {
@@ -71,15 +71,10 @@ export const parentAccessApi = {
     http.get<ParentAccessStatus>(`/v1/students/${studentId}/parent-access`).then((r) => r.data),
 
   /**
-   * Дать доступ. Аккаунта на номер нет — сервер создаст его и отправит пароль по SMS; аккаунт есть — добавит к нему
-   * ребёнка, пароль не изменится. Слишком часто — 429 с retryAfter.
+   * Дать доступ: родителю на номер из карточки уходит SMS с логином и НОВЫМ паролем. Аккаунта на номер нет — сервер
+   * создаст его; аккаунт есть — добавит к нему ребёнка (если его там нет) и заменит пароль. Слишком часто — 429 с
+   * retryAfter.
    */
   give: (studentId: string, relation: ParentRelation) =>
     http.post<ParentAccessResult>(`/v1/students/${studentId}/parent-access`, { relation }).then((r) => r.data),
-
-  /** Выдать новый пароль родителю, чей аккаунт уже есть: прежний пароль и сессии закрываются, новый уходит по SMS. */
-  newPassword: (studentId: string, relation: ParentRelation) =>
-    http
-      .post<ParentAccessResult>(`/v1/students/${studentId}/parent-access/new-password`, { relation })
-      .then((r) => r.data),
 }

@@ -13,7 +13,7 @@ vi.mock('../api/schoolApi', () => ({
   studentAccountApi: { get: vi.fn(), issue: vi.fn(), classLinks: vi.fn() },
 }))
 vi.mock('../api/accessApi', () => ({ accessApi: {} }))
-vi.mock('../api/parentAccessApi', () => ({ parentAccessApi: { status: vi.fn(), give: vi.fn(), newPassword: vi.fn() } }))
+vi.mock('../api/parentAccessApi', () => ({ parentAccessApi: { status: vi.fn(), give: vi.fn() } }))
 
 import { App as AntdApp } from 'antd'
 import ChildrenPage from './ChildrenPage'

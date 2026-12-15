@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, HttpExcepti
 import bcrypt from 'bcryptjs'
 
 import { ParentSmsService, SMS_DAILY_LIMIT, parentSmsEmail } from './parent-sms.service'
-import { SMS_ONE_PART_LIMIT } from './parent-sms.text'
+import { SMS_MAX_PARTS, smsParts } from './parent-sms.text'
 import { ClassAccessService } from '../class-access/class-access.service'
 import type { AuthUser } from '../../common/types/jwt-payload'
 import type { SmsDelivery } from '../push/sms-provider'
@@ -192,8 +192,15 @@ class FakeSms {
     return this.outbox[this.outbox.length - 1].text
   }
   /** Пароль последнего отправленного SMS. */
+  /** Пароль из SMS с номером i (по порядку отправки). */
+  passwordOf(i: number): string {
+    const m = /пароль: (\S+?)\. /.exec(this.outbox[i].text)
+    if (!m) throw new Error('В SMS нет пароля: ' + this.outbox[i].text)
+    return m[1]
+  }
+
   lastPassword(): string {
-    const m = /Parol: (\S+?)\. /.exec(this.lastText())
+    const m = /пароль: (\S+?)\. /.exec(this.lastText())
     if (!m) throw new Error('в SMS нет пароля')
     return m[1]
   }
@@ -251,8 +258,8 @@ describe('ParentSmsService.give — аккаунта на номер ещё не
     expect(sms.outbox).toHaveLength(1)
     expect(sms.outbox[0].to).toBe('+992921234567')
     const text = sms.outbox[0].text
-    expect(text).toContain('Login: +992921234567')
-    expect(text.length).toBeLessThanOrEqual(SMS_ONE_PART_LIMIT)
+    expect(text).toContain('Логин: +992921234567')
+    expect(smsParts(text)).toBeLessThanOrEqual(SMS_MAX_PARTS)
 
     const password = sms.lastPassword()
     expect(password).toMatch(/^[abcdefghjkmnpqrstuvwxyz23456789]{8}$/) // 8 знаков без 0/o, 1/l/i
@@ -314,13 +321,12 @@ describe('ParentSmsService.give — аккаунта на номер ещё не
 })
 
 describe('ParentSmsService.give — один номер, несколько детей: ОДИН аккаунт', () => {
-  it('три ребёнка на одном номере: один аккаунт, один пароль в SMS, остальным детям — SMS без пароля, пароль и сессия не ломаются', async () => {
+  it('три ребёнка на одном номере: один аккаунт, каждому «Дать доступ» шлёт логин и НОВЫЙ пароль, старый перестаёт работать', async () => {
     const { db, sms, service, age, addSiblings } = setup()
     addSiblings()
 
     const first = await service.give(admin, 'stu1', 'MOTHER')
     expect(first.outcome).toBe('CREATED')
-    const password = sms.lastPassword()
     const [parent] = accountsOf(db)
 
     // родитель вошёл, сменил пароль на свой, сессия открыта
@@ -328,10 +334,10 @@ describe('ParentSmsService.give — один номер, несколько де
     parent.mustChangePassword = false
     parent.lastLoginAt = new Date()
     db.refresh.push({ userId: parent.id, revokedAt: null })
-    const hashBefore = parent.passwordHash
 
     age(61_000)
     const second = await service.give(admin, 'stu2', 'MOTHER')
+    expect(db.refresh[0].revokedAt).not.toBeNull() // сессии закрыты
     age(61_000)
     const third = await service.give(admin, 'stu3', 'MOTHER')
 
@@ -347,55 +353,56 @@ describe('ParentSmsService.give — один номер, несколько де
     expect(parent.extraKidIds).toEqual(['stu2', 'stu3'])
     for (const id of ['stu1', 'stu2', 'stu3']) expect(accountsOf(db, id)).toEqual([parent])
 
-    // пароль, обязательная смена и сессии не тронуты
-    expect(parent.passwordHash).toBe(hashBefore)
-    expect(parent.mustChangePassword).toBe(false)
-    expect(db.refresh[0].revokedAt).toBeNull()
-    expect(await bcrypt.compare('my-own-password', parent.passwordHash)).toBe(true)
-
-    // SMS: первая с паролем, две следующие — без пароля, короткие и латиницей
+    // в каждом SMS — логин и пароль; работает только последний, прежние и пароль родителя — нет
     expect(sms.outbox).toHaveLength(3)
-    expect(sms.outbox[0].text).toContain('Parol: ')
-    for (const [i, name] of [[1, 'Zarina'], [2, 'Mariya']] as const) {
+    expect(sms.outbox[0].text).toMatch(/^Мактаби ман\. Логин: \+992921234567, пароль: /)
+    for (const [i, name] of [[1, 'Зарина'], [2, 'Мария']] as const) {
       const t = sms.outbox[i].text
-      expect(t).toBe(`Maktabi man. Dobavlen rebenok: ${name}. Login: +992921234567. Parol ne izmenilsya.`)
-      expect(t).not.toMatch(/Parol: /)
-      expect(t.length).toBeLessThanOrEqual(SMS_ONE_PART_LIMIT)
-      expect(t).toMatch(/^[\x20-\x7e]+$/)
+      expect(t).toBe(
+        `Мактаби ман. Ребёнок ${name} добавлен в ваш аккаунт. Логин: +992921234567, пароль: ${sms.passwordOf(i)}. После входа смените пароль.`,
+      )
+      expect(smsParts(t)).toBeLessThanOrEqual(SMS_MAX_PARTS)
       expect(sms.outbox[i].to).toBe('+992921234567')
     }
+    expect(await bcrypt.compare(sms.passwordOf(2), parent.passwordHash)).toBe(true)
+    expect(await bcrypt.compare(sms.passwordOf(1), parent.passwordHash)).toBe(false)
+    expect(await bcrypt.compare(sms.passwordOf(0), parent.passwordHash)).toBe(false)
+    expect(await bcrypt.compare('my-own-password', parent.passwordHash)).toBe(false)
+    expect(parent.mustChangePassword).toBe(true)
 
     // пароля нет нигде
-    expect(JSON.stringify([first, second, third, db.smsLog, db.audit])).not.toContain(password)
+    for (const i of [0, 1, 2]) {
+      expect(JSON.stringify([first, second, third, db.smsLog, db.audit])).not.toContain(sms.passwordOf(i))
+    }
     expect(db.audit.map((a) => a.diff.outcome)).toEqual(['CREATED', 'LINKED', 'LINKED'])
-    expect(db.audit[1]).toMatchObject({ action: 'UPDATE', entity: 'ParentAccess', entityId: parent.id })
+    expect(db.audit[1]).toMatchObject({ action: 'PASSWORD_CHANGE', entity: 'ParentAccess', entityId: parent.id })
     expect(db.smsLog.map((r) => [r.status, r.failReason, r.parentUserId])).toEqual([
       ['SENT', null, parent.id], ['SENT', null, parent.id], ['SENT', null, parent.id],
     ])
   })
 
-  it('повторное «Дать доступ» ребёнку, который уже на аккаунте: ничего не отправляется и не меняется, понятный статус', async () => {
+  it('повторное «Дать доступ» ребёнку, который уже на аккаунте: уходит логин и НОВЫЙ пароль, прежний закрыт, сессии закрыты', async () => {
     const { db, sms, service, age, addSiblings } = setup()
     addSiblings()
     await service.give(admin, 'stu1', 'MOTHER')
     age(61_000)
     await service.give(admin, 'stu2', 'MOTHER')
     const [parent] = accountsOf(db)
-    const hash = parent.passwordHash
-    const sent = sms.outbox.length
-    const logged = db.smsLog.length
+    db.refresh.push({ userId: parent.id, revokedAt: null })
     age(61_000)
 
-    for (const id of ['stu1', 'stu2']) {
-      const res = await service.give(admin, id, 'MOTHER')
-      expect(res).toMatchObject({ sent: false, outcome: 'ALREADY_HAS_ACCESS', phone: '+992921234567' })
-      expect(res.reason).toBeUndefined()
-      expect(res.account).toEqual({ phone: '+992921234567', children: ['Али Рахимов', 'Зарина Рахимова'], hiddenChildren: 0 })
-    }
-    expect(parent.passwordHash).toBe(hash)
+    const res = await service.give(admin, 'stu1', 'MOTHER')
+    expect(res).toMatchObject({ sent: true, outcome: 'PASSWORD_RESET', phone: '+992921234567' })
+    expect(res.account).toEqual({ phone: '+992921234567', children: ['Али Рахимов', 'Зарина Рахимова'], hiddenChildren: 0 })
+    expect(sms.lastText()).toBe(
+      `Мактаби ман. Логин: +992921234567, пароль: ${sms.lastPassword()}. После входа смените пароль.`,
+    )
+    expect(await bcrypt.compare(sms.lastPassword(), parent.passwordHash)).toBe(true)
+    expect(await bcrypt.compare(sms.passwordOf(1), parent.passwordHash)).toBe(false)
     expect(parent.mustChangePassword).toBe(true)
-    expect(sms.outbox).toHaveLength(sent)
-    expect(db.smsLog).toHaveLength(logged) // не было отправки — не тратится и лимит
+    expect(db.refresh.every((r) => r.revokedAt !== null)).toBe(true)
+    expect(sms.outbox).toHaveLength(3)
+    expect(parent.extraKidIds).toEqual(['stu2']) // дети не меняются
     expect(parents(db)).toHaveLength(1)
   })
 
@@ -432,7 +439,7 @@ describe('ParentSmsService.give — один номер, несколько де
     expect(parent.extraKidIds).toEqual(['stu2'])
   })
 
-  it('SMS ушло, а база не приняла связь — честный отказ LINK_FAILED, ребёнок не добавлен, пароль цел', async () => {
+  it('SMS ушло, а база не приняла запись — честный отказ SAVE_FAILED, ребёнок не добавлен, прежний пароль жив', async () => {
     const { db, sms, service, age, addSiblings } = setup()
     addSiblings()
     await service.give(admin, 'stu1', 'MOTHER')
@@ -444,11 +451,11 @@ describe('ParentSmsService.give — один номер, несколько де
     const res = await service.give(admin, 'stu2', 'MOTHER')
     db.failUserWrites = false
 
-    expect(res).toMatchObject({ sent: false, reason: 'LINK_FAILED' })
-    expect(res.message).toContain('не удалось добавить')
+    expect(res).toMatchObject({ sent: false, reason: 'SAVE_FAILED' })
+    expect(res.message).toContain('пароль')
     expect(parent.extraKidIds ?? []).toEqual([])
     expect(parent.passwordHash).toBe(hash)
-    expect(db.smsLog.at(-1)).toMatchObject({ status: 'SENT', failReason: 'LINK_FAILED' })
+    expect(db.smsLog.at(-1)).toMatchObject({ status: 'SENT', failReason: 'SAVE_FAILED' })
     expect(sms.outbox).toHaveLength(2)
   })
 
@@ -471,17 +478,20 @@ describe('ParentSmsService.give — аккаунты, которые уже ес
     role: 'PARENT', phone: '992921234567', lastLoginAt: new Date(), ...over,
   })
 
-  it('аккаунт, заведённый письмом-приглашением на этого ребёнка (тот же номер): доступ уже есть, пароль не перезаписывается', async () => {
+  it('аккаунт, заведённый письмом-приглашением на этого ребёнка (тот же номер): «Дать доступ» шлёт логин и новый пароль, прежний закрыт', async () => {
     const { db, sms, service } = setup()
     db.users.push(await invited({ childId: 'stu1' }))
     const res = await service.give(admin, 'stu1', 'MOTHER')
-    expect(res).toMatchObject({ sent: false, outcome: 'ALREADY_HAS_ACCESS', account: { phone: '+992921234567', children: ['Али Рахимов'] } })
-    expect(await bcrypt.compare('old-password', db.users.find((u) => u.id === 'inv1')!.passwordHash)).toBe(true)
-    expect(sms.outbox).toHaveLength(0)
+    const acc = db.users.find((u) => u.id === 'inv1')!
+    expect(res).toMatchObject({ sent: true, outcome: 'PASSWORD_RESET', account: { phone: '+992921234567', children: ['Али Рахимов'] } })
+    expect(await bcrypt.compare('old-password', acc.passwordHash)).toBe(false)
+    expect(await bcrypt.compare(sms.lastPassword(), acc.passwordHash)).toBe(true)
+    expect(acc).toMatchObject({ email: 'mama@gmail.com', mustChangePassword: true })
+    expect(sms.outbox).toHaveLength(1)
     expect(parents(db)).toHaveLength(1)
   })
 
-  it('аккаунт с этим номером, заведённый на другого ребёнка школы, подхватывается: новый не создаётся, пароль и почта целы', async () => {
+  it('аккаунт с этим номером, заведённый на другого ребёнка школы, подхватывается: новый не создаётся, ребёнок добавляется, пароль новый', async () => {
     const { db, sms, service } = setup()
     db.students.push({ ...db.students[0], id: 'stu9', firstName: 'Бахтиёр', lastName: 'Рахимов' })
     db.users.push(await invited({ childId: 'stu9' }))
@@ -489,9 +499,9 @@ describe('ParentSmsService.give — аккаунты, которые уже ес
     const acc = db.users.find((u) => u.id === 'inv1')!
     expect(res).toMatchObject({ sent: true, outcome: 'LINKED' })
     expect(parents(db)).toHaveLength(1)
-    expect(acc).toMatchObject({ email: 'mama@gmail.com', childId: 'stu9', extraKidIds: ['stu1'], mustChangePassword: false })
-    expect(await bcrypt.compare('old-password', acc.passwordHash)).toBe(true)
-    expect(sms.lastText()).not.toMatch(/Parol: /)
+    expect(acc).toMatchObject({ email: 'mama@gmail.com', childId: 'stu9', extraKidIds: ['stu1'], mustChangePassword: true })
+    expect(await bcrypt.compare(sms.lastPassword(), acc.passwordHash)).toBe(true)
+    expect(await bcrypt.compare('old-password', acc.passwordHash)).toBe(false)
   })
 
   it('аккаунт без основного ребёнка (его отвязали): ребёнок становится основным', async () => {
@@ -499,6 +509,62 @@ describe('ParentSmsService.give — аккаунты, которые уже ес
     db.users.push(await invited({ childId: null }))
     await service.give(admin, 'stu1', 'MOTHER')
     expect(db.users.find((u) => u.id === 'inv1')).toMatchObject({ childId: 'stu1' })
+  })
+
+  describe('старый аккаунт: входил родитель или нет — поведение одно, логин и новый пароль', () => {
+    const legacy = (over: Partial<UserRow> = {}) => invited({ childId: 'stu9', lastLoginAt: null, ...over })
+    const addStu9 = (db: FakeDb) => db.students.push({ ...db.students[0], id: 'stu9', firstName: 'Бахтиёр', lastName: 'Рахимов' })
+
+    it.each([
+      ['ни разу не входил', null],
+      ['уже входил', new Date()],
+    ])('родитель %s: ребёнок добавляется, в SMS уходит новый пароль, прежний закрыт, вход по номеру, смена при входе', async (_name, lastLoginAt) => {
+      const { db, sms, service } = setup()
+      addStu9(db)
+      db.users.push(await legacy({ lastLoginAt }))
+      db.refresh.push({ userId: 'inv1', revokedAt: null })
+
+      const res = await service.give(admin, 'stu1', 'MOTHER')
+      expect(res).toMatchObject({ sent: true, outcome: 'LINKED' })
+      const password = sms.lastPassword()
+      expect(sms.lastText()).toContain('Ребёнок Али добавлен в ваш аккаунт.')
+      expect(sms.lastText()).not.toContain('пароль прежний')
+      expect(smsParts(sms.lastText())).toBeLessThanOrEqual(SMS_MAX_PARTS)
+
+      const acc = db.users.find((u) => u.id === 'inv1')!
+      expect(await bcrypt.compare(password, acc.passwordHash)).toBe(true)
+      expect(await bcrypt.compare('old-password', acc.passwordHash)).toBe(false)
+      expect(acc).toMatchObject({ childId: 'stu9', extraKidIds: ['stu1'], mustChangePassword: true, phone: '+992921234567' })
+      expect(db.refresh[0].revokedAt).not.toBeNull()
+      expect(db.audit[0]).toMatchObject({ action: 'PASSWORD_CHANGE', diff: { outcome: 'LINKED' } })
+      // пароля нет ни в ответе, ни в журналах
+      expect(JSON.stringify([res, db.smsLog, db.audit])).not.toContain(password)
+    })
+
+    it('SMS не ушло: ребёнок не добавлен, пароль остаётся прежним', async () => {
+      const { db, sms, service } = setup()
+      addStu9(db)
+      db.users.push(await legacy())
+      sms.next = { sent: false, reason: 'REJECTED' }
+
+      const res = await service.give(admin, 'stu1', 'MOTHER')
+      const acc = db.users.find((u) => u.id === 'inv1')!
+      expect(res).toMatchObject({ sent: false, reason: 'REJECTED' })
+      expect(await bcrypt.compare('old-password', acc.passwordHash)).toBe(true)
+      expect(acc.mustChangePassword).toBe(false)
+      expect(acc.extraKidIds ?? []).toEqual([])
+    })
+
+    it('SMS с паролем ушло, а запись не удалась: честно «пароль не сохранён, нажмите ещё раз»', async () => {
+      const { db, service } = setup()
+      addStu9(db)
+      db.users.push(await legacy())
+      db.failUserWrites = true
+
+      const res = await service.give(admin, 'stu1', 'MOTHER')
+      expect(res).toMatchObject({ sent: false, reason: 'SAVE_FAILED' })
+      expect(await bcrypt.compare('old-password', db.users.find((u) => u.id === 'inv1')!.passwordHash)).toBe(true)
+    })
   })
 
   it('номер записан по-другому («+992 92 123 45 67»), но это тот же номер — аккаунт находится', async () => {
@@ -526,7 +592,7 @@ describe('ParentSmsService.give — аккаунты, которые уже ес
     // тому ребёнку, который уже на «новом» аккаунте, находится именно он, а не самый старый
     age(61_000)
     const res9 = await service.give(admin, 'stu9', 'MOTHER')
-    expect(res9).toMatchObject({ sent: false, outcome: 'ALREADY_HAS_ACCESS' })
+    expect(res9).toMatchObject({ sent: true, outcome: 'PASSWORD_RESET' })
     expect(parents(db)).toHaveLength(2)
   })
 
@@ -576,7 +642,7 @@ describe('ParentSmsService.newPassword — «Выдать новый парол�
     expect(await bcrypt.compare('my-own-password', parent.passwordHash)).toBe(false)
     expect(parent.mustChangePassword).toBe(true)
     expect(db.refresh[0].revokedAt).toBeInstanceOf(Date)
-    expect(sms.lastText()).toContain('Login: +992921234567')
+    expect(sms.lastText()).toContain('Логин: +992921234567')
     expect(JSON.stringify([res, db.smsLog, db.audit])).not.toContain(second)
     expect(db.audit.at(-1)).toMatchObject({ action: 'PASSWORD_CHANGE', entityId: parent.id })
     expect(db.audit.at(-1)!.diff).toMatchObject({ outcome: 'PASSWORD_RESET', phone: '+992•••••4567' })
@@ -680,19 +746,20 @@ describe('ParentSmsService.newPassword — «Выдать новый парол�
     expect(await bcrypt.compare(sms.lastPassword(), parent.passwordHash)).toBe(true)
   })
 
-  it('номер в карточке поправили: статус показывает аккаунт на прежнем номере, «Дать доступ» ничего не ломает', async () => {
+  it('номер в карточке поправили: статус показывает аккаунт на прежнем номере, «Дать доступ» шлёт новый пароль на номер из карточки и переносит вход', async () => {
     const { db, sms, service, age } = setup()
     await service.give(admin, 'stu1', 'MOTHER')
     const [parent] = accountsOf(db)
-    const hash = parent.passwordHash
     age(61_000)
     db.students[0].motherPhone = '+992 98 000 11 22'
 
     const status = (await service.status(admin, 'stu1')).items[0]
     expect(status).toMatchObject({ hasAccount: true, linked: true, phone: '+992980001122', account: { phone: '+992921234567' } })
-    await expect(service.give(admin, 'stu1', 'MOTHER')).resolves.toMatchObject({ sent: false, outcome: 'ALREADY_HAS_ACCESS' })
-    expect(parent.passwordHash).toBe(hash)
-    expect(sms.outbox).toHaveLength(1)
+    await expect(service.give(admin, 'stu1', 'MOTHER')).resolves.toMatchObject({ sent: true, outcome: 'PASSWORD_RESET' })
+    expect(sms.outbox).toHaveLength(2)
+    expect(sms.outbox[1].to).toBe('+992980001122')
+    expect(parent.phone).toBe('+992980001122')
+    expect(await bcrypt.compare(sms.lastPassword(), parent.passwordHash)).toBe(true)
   })
 })
 
@@ -816,6 +883,7 @@ describe('ParentSmsService — права', () => {
       phone: '+992921234567', children: ['Али Рахимов', 'Зарина Рахимова', 'Мария Рахимова'], hiddenChildren: 0,
     })
     // и в ответе на нажатие тоже
+    age(61_000)
     const res = await service.give(teacher, 'stu1', 'MOTHER')
     expect(res.account).toMatchObject({ hiddenChildren: 1 })
     expect(JSON.stringify(res)).not.toContain('Мария')
