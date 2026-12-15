@@ -1011,12 +1011,7 @@ export default function ChildrenPage() {
       <ChildParentsModal
         open={!!parentsModal}
         onClose={() => setParentsModal(null)}
-        childId={parentsModal?.id ?? null}
-        childName={
-          parentsModal
-            ? `${parentsModal.firstName} ${parentsModal.lastName}`
-            : ''
-        }
+        child={parentsModal}
       />
 
       {canBulk && (

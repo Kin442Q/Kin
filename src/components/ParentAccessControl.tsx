@@ -51,6 +51,8 @@ interface Props {
   savedPhone?: string | null
   /** Что сейчас в поле формы (может быть ещё не сохранено). */
   typedPhone?: string | null
+  /** Вызывается после нажатия кнопки (успешного или нет): окно вокруг может обновить свой список. */
+  onChanged?: () => void
 }
 
 /**
@@ -62,7 +64,7 @@ interface Props {
  *    (прежний пароль перестаёт работать).
  * Пароль никто не видит и не вводит.
  */
-export default function ParentAccessControl({ studentId, relation, savedPhone, typedPhone }: Props) {
+export default function ParentAccessControl({ studentId, relation, savedPhone, typedPhone, onChanged }: Props) {
   const { message } = AntdApp.useApp()
   const [item, setItem] = useState<ParentAccessItem | null>(null)
   const [busy, setBusy] = useState(false)
@@ -127,6 +129,7 @@ export default function ParentAccessControl({ studentId, relation, savedPhone, t
     } finally {
       setBusy(false)
       await load()
+      onChanged?.()
     }
   }
 
