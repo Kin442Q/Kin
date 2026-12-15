@@ -1,42 +1,37 @@
 /**
- * Текст SMS с доступом родителю. Латиницей и коротко: так он помещается в одно SMS (до 160 знаков,
- * кириллица сократила бы лимит до 70 и разбила бы пароль на части).
+ * Тексты SMS родителю: по-русски, кириллицей. SMS с кириллицей — это 70 знаков в одной части и по 67 в составной,
+ * поэтому тексты короткие: каждый укладывается в две части (до 134 знаков), если имя ребёнка не длиннее 16 знаков.
  */
 
-const CYR: Record<string, string> = {
-  а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'e', ж: 'zh', з: 'z', и: 'i', й: 'y', к: 'k', л: 'l',
-  м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'h', ц: 'ts', ч: 'ch', ш: 'sh',
-  щ: 'sh', ъ: '', ы: 'y', ь: '', э: 'e', ю: 'yu', я: 'ya',
-  // таджикские буквы
-  ғ: 'gh', ӣ: 'i', қ: 'q', ӯ: 'u', ҳ: 'h', ҷ: 'j',
+/** Сколько частей займёт текст с кириллицей: до 70 знаков — одна, дальше по 67 знаков на часть. */
+export function smsParts(text: string): number {
+  const n = [...text].length
+  return n <= 70 ? 1 : Math.ceil(n / 67)
 }
 
-/** «Али» → «Ali». Только латинские буквы и пробелы, не длиннее `max` знаков: имя нужно лишь для опознания. */
-export function latinName(name: string, max = 16): string {
-  const out = [...name.trim().toLowerCase()]
-    .map((ch) => CYR[ch] ?? ch)
-    .join('')
-    .replace(/[^a-z ]+/g, '')
-    .replace(/\s+/g, ' ')
-    .trim()
-  const cut = out.slice(0, max).trim()
-  return cut ? cut[0].toUpperCase() + cut.slice(1) : ''
+/** Самое длинное, что мы позволяем себе отправить: две части. */
+export const SMS_MAX_PARTS = 2
+
+/** Имя ребёнка в тексте: без переводов строк и лишних пробелов, не длиннее `max` знаков (имя нужно лишь для опознания). */
+export function shortName(name: string, max = 16): string {
+  const clean = name.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim()
+  return [...clean].slice(0, max).join('').trim()
 }
 
-/** «Maktabi man. Login: +992921234567 Parol: k7m2p9qx. Posle vhoda smenite parol.» */
+/** «Мактаби ман. Логин: +992921234567, пароль: k7m2p9qx. После входа смените пароль.» */
 export function parentAccessSms(p: { phone: string; password: string }): string {
-  return `Maktabi man. Login: ${p.phone} Parol: ${p.password}. Posle vhoda smenite parol.`
+  return `Мактаби ман. Логин: ${p.phone}, пароль: ${p.password}. После входа смените пароль.`
+}
+
+function kidLine(childName?: string): string {
+  const who = childName ? shortName(childName) : ''
+  return who ? `Ребёнок ${who} добавлен в ваш аккаунт.` : 'Ребёнок добавлен в ваш аккаунт.'
 }
 
 /**
- * Ребёнка добавили к уже существующему аккаунту родителя: пароль НЕ меняется и в SMS его нет.
- * «Maktabi man. Dobavlen rebenok: Ali. Login: +992921234567. Parol ne izmenilsya.»
+ * Ребёнка добавили к уже существующему аккаунту родителя: вместе с добавлением уходит новый пароль.
+ * «Мактаби ман. Ребёнок Али добавлен в ваш аккаунт. Логин: +992921234567, пароль: k7m2p9qx. После входа смените пароль.»
  */
-export function parentChildAddedSms(p: { phone: string; childName?: string }): string {
-  const who = p.childName ? latinName(p.childName) : ''
-  const kid = who ? `Dobavlen rebenok: ${who}.` : 'Dobavlen rebenok.'
-  return `Maktabi man. ${kid} Login: ${p.phone}. Parol ne izmenilsya.`
+export function parentChildAddedWithPasswordSms(p: { phone: string; childName?: string; password: string }): string {
+  return `Мактаби ман. ${kidLine(p.childName)} Логин: ${p.phone}, пароль: ${p.password}. После входа смените пароль.`
 }
-
-/** Вмещается ли текст в одно SMS (латиница, 7 бит). */
-export const SMS_ONE_PART_LIMIT = 160

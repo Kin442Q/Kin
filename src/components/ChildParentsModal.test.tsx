@@ -9,7 +9,7 @@ const http = vi.hoisted(() => ({
   delete: vi.fn(),
 }))
 vi.mock('../api', () => ({ http }))
-vi.mock('../api/parentAccessApi', () => ({ parentAccessApi: { status: vi.fn(), give: vi.fn(), newPassword: vi.fn() } }))
+vi.mock('../api/parentAccessApi', () => ({ parentAccessApi: { status: vi.fn(), give: vi.fn() } }))
 const refreshTenantData = vi.hoisted(() => vi.fn())
 vi.mock('../hooks/useTenantSync', () => ({ refreshTenantData }))
 

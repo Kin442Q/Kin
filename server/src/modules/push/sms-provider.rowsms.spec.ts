@@ -87,6 +87,14 @@ describe('ROW SMS: адаптер rowsms', () => {
       })
     })
 
+    it('текст по-русски (кириллица) уходит оператору без искажений', async () => {
+      const ru = 'Мактаби ман. Логин: +992921234567, пароль: k7m2p9qx. После входа смените пароль.'
+      fetchMock.mockResolvedValue(json(200, { messageId: 5 }))
+      await provider().send('+992921234567', ru)
+      const [, init] = fetchMock.mock.calls[0]
+      expect(JSON.parse(init.body).mess).toBe(ru)
+    })
+
     it('aliasId уходит числом, а не строкой; пробелы вокруг токена и имени срезаются', async () => {
       fetchMock.mockResolvedValue(json(200, { messageId: 1 }))
       await createSmsProvider({ ...base, apiKey: `  ${TOKEN}  `, sender: '  Maktabi Man ' })!.send('+992921234567', 'x')

@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor, configure } from '@testing-library/react'
 import { App as AntdApp } from 'antd'
 
-vi.mock('../api/parentAccessApi', () => ({ parentAccessApi: { status: vi.fn(), give: vi.fn(), newPassword: vi.fn() } }))
+vi.mock('../api/parentAccessApi', () => ({ parentAccessApi: { status: vi.fn(), give: vi.fn() } }))
 
 import { parentAccessApi, type ParentAccessItem, type ParentAccessStatus, type ParentAccount } from '../api/parentAccessApi'
 import ParentAccessControl from './ParentAccessControl'
@@ -37,13 +37,12 @@ function renderControl(props: { savedPhone?: string | null; typedPhone?: string 
   )
 }
 
-const mainButton = () => screen.findByRole('button', { name: /Дать доступ|Выдать новый пароль/ })
+const mainButton = () => screen.findByRole('button', { name: /Дать доступ/ })
 
 describe('ParentAccessControl — доступ родителю рядом с номером', () => {
   beforeEach(() => {
     vi.mocked(parentAccessApi.status).mockReset().mockResolvedValue(status(item()))
     vi.mocked(parentAccessApi.give).mockReset()
-    vi.mocked(parentAccessApi.newPassword).mockReset()
   })
 
   describe('аккаунта на номер ещё нет', () => {
@@ -65,7 +64,6 @@ describe('ParentAccessControl — доступ родителю рядом с н
 
       await waitFor(() => expect(parentAccessApi.give).toHaveBeenCalledTimes(1))
       expect(parentAccessApi.give).toHaveBeenCalledWith('st1', 'MOTHER')
-      expect(parentAccessApi.newPassword).not.toHaveBeenCalled()
       expect(await screen.findByText('SMS отправлено на +992921234567')).toBeInTheDocument()
       // после отправки состояние перечитывается
       await waitFor(() => expect(parentAccessApi.status).toHaveBeenCalledTimes(2))
@@ -94,34 +92,23 @@ describe('ParentAccessControl — доступ родителю рядом с н
       expect(screen.queryByText('Доступ ещё не выдавался')).not.toBeInTheDocument()
     })
 
-    it('вопрос честно говорит: ребёнок добавится к аккаунту, пароль не изменится; уходит «Дать доступ», а не смена пароля', async () => {
+    it('вопрос честно говорит: ребёнок добавится к аккаунту, а родителю уйдёт логин и НОВЫЙ пароль; прежний перестанет работать', async () => {
       vi.mocked(parentAccessApi.give).mockResolvedValue({ ...ok, outcome: 'LINKED', account: account() })
       renderControl()
       fireEvent.click(await mainButton())
-      expect(await screen.findByText('Добавить ребёнка к аккаунту родителя?')).toBeInTheDocument()
-      expect(screen.getByText(/Ребёнок добавится к нему, пароль не изменится/)).toBeInTheDocument()
-      expect(screen.getByText(/SMS без пароля/)).toBeInTheDocument()
+      expect(await screen.findByText('Добавить ребёнка и отправить новый пароль?')).toBeInTheDocument()
+      expect(screen.getByText(/Ребёнок добавится к нему, а родителю уйдёт SMS с логином и новым паролем/)).toBeInTheDocument()
+      expect(screen.getByText(/Прежний пароль перестанет работать/)).toBeInTheDocument()
+      expect(screen.getByText(/Вы пароль не увидите/)).toBeInTheDocument()
       fireEvent.click(screen.getByRole('button', { name: 'Отправить' }))
 
       await waitFor(() => expect(parentAccessApi.give).toHaveBeenCalledWith('st1', 'MOTHER'))
-      expect(parentAccessApi.newPassword).not.toHaveBeenCalled()
-      expect(await screen.findByText('Ребёнок добавлен к существующему аккаунту. SMS без пароля отправлено на +992921234567')).toBeInTheDocument()
-    })
-
-    it('сервер ответил «доступ уже есть» (карточка устарела): понятное сообщение и подсказка про «Выдать новый пароль», ничего не ломается', async () => {
-      vi.mocked(parentAccessApi.give).mockResolvedValue({
-        ...ok, sent: false, outcome: 'ALREADY_HAS_ACCESS', account: account({ children: ['Али Рахимов'] }),
-      })
-      renderControl()
-      fireEvent.click(await mainButton())
-      fireEvent.click(await screen.findByRole('button', { name: 'Отправить' }))
       expect(
-        await screen.findByText('Доступ уже есть: аккаунт +992921234567 (дети: Али Рахимов). Чтобы выдать новый пароль, нажмите «Выдать новый пароль».'),
+        await screen.findByText('Ребёнок добавлен к существующему аккаунту. Логин и новый пароль отправлены по SMS на +992921234567'),
       ).toBeInTheDocument()
-      expect(parentAccessApi.newPassword).not.toHaveBeenCalled()
     })
 
-    it('SMS «ребёнок добавлен» не ушло — это видно как ошибка, а не как успех', async () => {
+    it('SMS не ушло — это видно как ошибка, а не как успех', async () => {
       vi.mocked(parentAccessApi.give).mockResolvedValue({ ...ok, sent: false, reason: 'REJECTED' })
       renderControl()
       fireEvent.click(await mainButton())
@@ -135,15 +122,15 @@ describe('ParentAccessControl — доступ родителю рядом с н
       vi.mocked(parentAccessApi.status).mockResolvedValue(status(onAccount()))
     })
 
-    it('«Доступ уже есть: аккаунт +992… (дети: …)»; вместо «Дать доступ» — «Выдать новый пароль»', async () => {
+    it('«Доступ уже есть: аккаунт +992… (дети: …)»; кнопка всё равно «Дать доступ»', async () => {
       renderControl()
       expect(await screen.findByText('Доступ уже есть: аккаунт +992921234567 (дети: Али Рахимов, Зарина Рахимова)')).toBeInTheDocument()
-      expect(await mainButton()).toHaveTextContent('Выдать новый пароль')
-      expect(screen.queryByRole('button', { name: /Дать доступ/ })).not.toBeInTheDocument()
+      expect(await mainButton()).toHaveTextContent('Дать доступ')
+      expect(screen.queryByRole('button', { name: /Выдать новый пароль/ })).not.toBeInTheDocument()
     })
 
-    it('«Выдать новый пароль» предупреждает, что прежний перестанет работать, и вызывает именно смену пароля', async () => {
-      vi.mocked(parentAccessApi.newPassword).mockResolvedValue({ ...ok, outcome: 'PASSWORD_RESET', account: account() })
+    it('«Дать доступ» при уже выданном доступе тоже шлёт логин и новый пароль: предупреждает, что прежний перестанет работать', async () => {
+      vi.mocked(parentAccessApi.give).mockResolvedValue({ ...ok, outcome: 'PASSWORD_RESET', account: account() })
       renderControl()
       fireEvent.click(await mainButton())
       expect(await screen.findByText('Отправить SMS с новым паролем на +992921234567?')).toBeInTheDocument()
@@ -151,8 +138,7 @@ describe('ParentAccessControl — доступ родителю рядом с н
       expect(screen.getByText(/вы его не увидите/)).toBeInTheDocument()
       fireEvent.click(screen.getByRole('button', { name: 'Отправить' }))
 
-      await waitFor(() => expect(parentAccessApi.newPassword).toHaveBeenCalledWith('st1', 'MOTHER'))
-      expect(parentAccessApi.give).not.toHaveBeenCalled()
+      await waitFor(() => expect(parentAccessApi.give).toHaveBeenCalledWith('st1', 'MOTHER'))
       expect(await screen.findByText('Новый пароль отправлен по SMS на +992921234567')).toBeInTheDocument()
     })
 
@@ -171,7 +157,7 @@ describe('ParentAccessControl — доступ родителю рядом с н
     })
 
     it('сервер ответил 409 (аккаунта уже нет) — текст сервера виден, состояние перечитывается', async () => {
-      vi.mocked(parentAccessApi.newPassword).mockRejectedValue({
+      vi.mocked(parentAccessApi.give).mockRejectedValue({
         response: { status: 409, data: { message: 'Аккаунта с этим номером ещё нет. Нажмите «Дать доступ».' } },
       })
       renderControl()
@@ -189,7 +175,7 @@ describe('ParentAccessControl — доступ родителю рядом с н
       )
       renderControl()
       expect(await screen.findByText('SMS отправлено 11.12 14:20 · родитель ещё не входил · Отправил(а): Учитель Петрова')).toBeInTheDocument()
-      expect(await mainButton()).toHaveTextContent('Выдать новый пароль')
+      expect(await mainButton()).toHaveTextContent('Дать доступ')
     })
 
     it('родитель уже входил — это видно', async () => {

@@ -57,11 +57,11 @@ interface Props {
 
 /**
  * Доступ родителю по SMS рядом с номером мамы или папы. Один номер — один аккаунт родителя, в нём все дети номера.
- *  - аккаунта на номер нет: «Дать доступ» создаёт его, система сама придумывает пароль и шлёт SMS с логином (номер)
- *    и паролем;
- *  - аккаунт есть, а этого ребёнка в нём нет: «Дать доступ» добавляет ребёнка к аккаунту, пароль не меняется;
- *  - ребёнок уже на аккаунте: видно, чей это аккаунт и какие в нём дети; доступна только кнопка «Выдать новый пароль»
- *    (прежний пароль перестаёт работать).
+ * «Дать доступ» всегда отправляет родителю на номер из карточки SMS с логином (номер) и НОВЫМ паролем — был у него
+ * доступ раньше или нет:
+ *  - аккаунта на номер нет: создаётся, система сама придумывает пароль;
+ *  - аккаунт есть, а этого ребёнка в нём нет: ребёнок добавляется к аккаунту, пароль заменяется новым;
+ *  - ребёнок уже на аккаунте: видно, чей это аккаунт и какие в нём дети; прежний пароль перестаёт работать.
  * Пароль никто не видит и не вводит.
  */
 export default function ParentAccessControl({ studentId, relation, savedPhone, typedPhone, onChanged }: Props) {
@@ -92,16 +92,10 @@ export default function ParentAccessControl({ studentId, relation, savedPhone, t
 
   /** Что сказать после ответа сервера. */
   const report = (res: ParentAccessResult) => {
-    if (res.outcome === 'ALREADY_HAS_ACCESS') {
-      message.info(
-        uiText("Доступ уже есть: аккаунт {0} (дети: {1})", res.account?.phone ?? '', childrenText(res.account)) +
-          '. ' +
-          uiText("Чтобы выдать новый пароль, нажмите «Выдать новый пароль»."),
-      )
-    } else if (!res.sent) {
+    if (!res.sent) {
       message.error(smsFailureText(res.reason, res.message))
     } else if (res.outcome === 'LINKED') {
-      message.success(uiText("Ребёнок добавлен к существующему аккаунту. SMS без пароля отправлено на {0}", res.phone))
+      message.success(uiText("Ребёнок добавлен к существующему аккаунту. Логин и новый пароль отправлены по SMS на {0}", res.phone))
     } else if (res.outcome === 'PASSWORD_RESET') {
       message.success(uiText("Новый пароль отправлен по SMS на {0}", res.phone))
     } else {
@@ -112,7 +106,7 @@ export default function ParentAccessControl({ studentId, relation, savedPhone, t
   const run = async () => {
     setBusy(true)
     try {
-      report(linked ? await parentAccessApi.newPassword(studentId, relation) : await parentAccessApi.give(studentId, relation))
+      report(await parentAccessApi.give(studentId, relation))
     } catch (e: any) {
       const data = e?.response?.data
       const wait = Number(data?.retryAfter)
@@ -134,7 +128,7 @@ export default function ParentAccessControl({ studentId, relation, savedPhone, t
   }
 
   const unsaved = digits(typedPhone) !== digits(savedPhone)
-  const label = linked ? uiText("Выдать новый пароль") : uiText("Дать доступ")
+  const label = uiText("Дать доступ")
 
   // Почему кнопка выключена (и подсказка рядом)
   let hint: string | null = null
@@ -186,8 +180,8 @@ export default function ParentAccessControl({ studentId, relation, savedPhone, t
     title = uiText("Отправить SMS с новым паролем на {0}?", item?.phone ?? '')
     description = uiText("Прежний пароль перестанет работать, родитель выйдет из приложения. Новый пароль придёт по SMS, вы его не увидите.")
   } else if (item?.hasAccount) {
-    title = uiText("Добавить ребёнка к аккаунту родителя?")
-    description = uiText("Аккаунт на {0} уже есть (дети: {1}). Ребёнок добавится к нему, пароль не изменится. Родителю уйдёт SMS без пароля.", accountPhone, kids)
+    title = uiText("Добавить ребёнка и отправить новый пароль?")
+    description = uiText("Аккаунт на {0} уже есть (дети: {1}). Ребёнок добавится к нему, а родителю уйдёт SMS с логином и новым паролем. Прежний пароль перестанет работать. Вы пароль не увидите.", accountPhone, kids)
   } else {
     title = uiText("Отправить SMS с логином и паролем на {0}?", item?.phone ?? '')
     description = uiText("Система сама создаст пароль и отправит его на этот номер. Вы пароль не увидите, родитель сменит его при первом входе.")

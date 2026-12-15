@@ -17,7 +17,7 @@ import { readablePassword } from '../../common/random-password'
 import { maskPhone, normalizeTjPhone } from '../../common/phone'
 import { ClassAccessService } from '../class-access/class-access.service'
 import { SmsService } from '../push/sms.service'
-import { parentAccessSms, parentChildAddedSms } from './parent-sms.text'
+import { parentAccessSms, parentChildAddedWithPasswordSms } from './parent-sms.text'
 
 /** Не чаще раза в минуту на номер. */
 export const SMS_COOLDOWN_SECONDS = 60
@@ -38,13 +38,12 @@ export const FAIL_MESSAGES: Record<ParentSmsFailReason, string> = {
 }
 
 /**
- * Чем закончилось нажатие:
- *  CREATED            — аккаунта на номер не было: создан, пароль ушёл по SMS;
- *  LINKED             — аккаунт на номер уже был: ребёнок добавлен к нему, пароль НЕ менялся, SMS без пароля;
- *  PASSWORD_RESET     — «Выдать новый пароль»: прежний пароль закрыт, новый ушёл по SMS;
- *  ALREADY_HAS_ACCESS — ребёнок уже на этом аккаунте: ничего не отправлялось и не менялось.
+ * Чем закончилось нажатие (при успехе родителю всегда уходят логин и новый пароль):
+ *  CREATED        — аккаунта на номер не было: создан;
+ *  LINKED         — аккаунт на номер уже был, а этого ребёнка в нём нет: ребёнок добавлен, пароль заменён на новый;
+ *  PASSWORD_RESET — ребёнок уже был на аккаунте: прежний пароль закрыт, сессии закрыты, новый пароль отправлен.
  */
-export type ParentAccessOutcome = 'CREATED' | 'LINKED' | 'PASSWORD_RESET' | 'ALREADY_HAS_ACCESS'
+export type ParentAccessOutcome = 'CREATED' | 'LINKED' | 'PASSWORD_RESET'
 
 /** Аккаунт родителя в человеческом виде. Пароля здесь нет и не бывает. */
 export interface ParentAccountView {
@@ -175,12 +174,11 @@ function rank(rows: AccountRow[], studentId: string): AccountRow[] {
  * не видит и не вводит: в ответе API его нет, в базе только хеш, в журнале только факт нажатия.
  *
  * Один номер телефона — один аккаунт родителя в школе, и в нём все дети этого номера (первый — User.childId,
- * остальные — User.extraKids). Что делает «Дать доступ»:
- *  - аккаунта на номер нет → создаёт его, пароль уходит по SMS;
- *  - аккаунт есть, а этого ребёнка в нём нет → добавляет ребёнка к аккаунту. Пароль и открытые сессии не
- *    трогаются, родителю уходит SMS без пароля («ребёнок добавлен»);
- *  - ребёнок уже в аккаунте → ничего не делает и честно говорит об этом. Пароль меняет только отдельная кнопка
- *    «Выдать новый пароль» (newPassword): прежний пароль закрывается, сессии закрываются, новый уходит по SMS.
+ * остальные — User.extraKids). «Дать доступ» всегда отправляет родителю логин (номер) и НОВЫЙ пароль, был у него доступ
+ * раньше или нет:
+ *  - аккаунта на номер нет → создаёт его;
+ *  - аккаунт есть, а этого ребёнка в нём нет → добавляет ребёнка к аккаунту и заменяет пароль новым;
+ *  - ребёнок уже в аккаунте → заменяет пароль новым: прежний перестаёт работать, открытые сессии закрываются.
  * Аккаунты других школ с тем же номером не затрагиваются никогда: номер между школами не уникален.
  *
  * Порядок строго такой: проверки → SMS → запись в базу. Не ушло SMS (провайдер не подключён, отказ, нет связи) —
@@ -243,11 +241,6 @@ export class ParentSmsService {
   async give(actor: AuthUser, studentId: string, relation: ParentRelation): Promise<ParentAccessResult> {
     const { student, phone, account, base } = await this.prepare(actor, studentId, relation)
 
-    // Ребёнок уже на аккаунте: ничего не отправляем и не меняем. Новый пароль — только отдельной кнопкой.
-    if (account && isLinked(account, student.id)) {
-      return { sent: false, outcome: 'ALREADY_HAS_ACCESS', ...base, account: await this.view(actor, student, account) }
-    }
-
     // Провайдера нет — ничего не готовим: ни пароля, ни аккаунта, ни расхода лимита. Нажатие остаётся в журнале.
     if (!this.sms.isConfigured()) {
       await this.journal(student, relation, phone, actor, 'FAILED', 'NOT_CONFIGURED')
@@ -257,12 +250,15 @@ export class ParentSmsService {
     // Лимиты держатся атомарно: из пачки одновременных нажатий на один номер проходит одно.
     const row = await this.reserve(student, relation, phone, actor)
     return account
-      ? this.addChild(actor, student, relation, phone, account, row.id, base)
+      ? this.resend(actor, student, relation, phone, account, row.id, base)
       : this.createAccount(actor, student, relation, phone, row.id, base)
   }
 
-  /** Аккаунт номера уже есть, ребёнка в нём нет: добавляем, пароль и сессии не трогаем. */
-  private async addChild(
+  /**
+   * Аккаунт номера уже есть: родителю уходят логин и НОВЫЙ пароль (был у него доступ раньше или нет). Прежний пароль
+   * закрывается, открытые сессии закрываются. Если ребёнка в аккаунте ещё нет, он заодно добавляется.
+   */
+  private async resend(
     actor: AuthUser,
     student: StudentRow,
     relation: ParentRelation,
@@ -271,37 +267,55 @@ export class ParentSmsService {
     rowId: string,
     base: { relation: ParentRelation; phone: string; at: string },
   ): Promise<ParentAccessResult> {
-    // Сначала SMS: не ушло — ребёнок к аккаунту не добавляется.
-    const delivery = await this.sms.sendOne(phone, parentChildAddedSms({ phone, childName: student.firstName }))
+    const linked = isLinked(account, student.id)
+    // Всё, что может подвести, готовим ДО отправки: после SMS остаётся одна короткая запись в базу.
+    const password = readablePassword(8)
+    const hash = await bcrypt.hash(password, 10)
+    const text = linked
+      ? parentAccessSms({ phone, password })
+      : parentChildAddedWithPasswordSms({ phone, childName: student.firstName, password })
+
+    // Сначала SMS: не ушло — ничего не меняется (ни пароль, ни связь с ребёнком).
+    const delivery = await this.sms.sendOne(phone, text)
     if (!delivery.sent) {
       await this.finish(rowId, 'FAILED', delivery.reason)
       return this.failure(base, delivery.reason)
     }
+
+    const outcome = linked ? 'PASSWORD_RESET' : 'LINKED'
     try {
       await this.prisma.$transaction(async (tx) => {
-        // Основного ребёнка у аккаунта нет — этот становится основным, иначе дополнительным.
         await tx.user.update({
           where: { id: account.id },
-          data: account.childId ? { extraKids: { connect: { id: student.id } } } : { childId: student.id },
+          data: {
+            // Временный пароль: родитель сменит при входе. Вход по номеру из карточки.
+            passwordHash: hash,
+            mustChangePassword: true,
+            phone,
+            // Основного ребёнка у аккаунта нет — этот становится основным, иначе дополнительным.
+            ...(linked ? {} : account.childId ? { extraKids: { connect: { id: student.id } } } : { childId: student.id }),
+          },
         })
-        // Журнал: кто, когда, кому. Пароль здесь не участвует.
+        // Прежний пароль больше не работает нигде: закрываем все открытые сессии.
+        await tx.refreshToken.updateMany({ where: { userId: account.id, revokedAt: null }, data: { revokedAt: new Date() } })
+        // Журнал: кто, когда, кому. Сам пароль не пишется никуда.
         await tx.auditLog.create({
           data: {
             actorId: actor.sub,
-            action: 'UPDATE',
+            action: 'PASSWORD_CHANGE',
             entity: 'ParentAccess',
             entityId: account.id,
-            diff: { via: 'SMS', outcome: 'LINKED', studentId: student.id, relation, phone: maskPhone(phone) },
+            diff: { via: 'SMS', outcome, studentId: student.id, relation, phone: maskPhone(phone) },
           },
         })
       })
       await this.finish(rowId, 'SENT', null, account.id)
-      return { sent: true, outcome: 'LINKED', ...base, account: await this.viewById(actor, student, account.id) }
+      return { sent: true, outcome, ...base, account: await this.viewById(actor, student, account.id) }
     } catch (e) {
-      // SMS «ребёнок добавлен» уже у родителя, а связь не записалась: честно говорим об этом, не молчим.
-      this.logger.error(`Доступ родителю: SMS ушло, но ребёнок не добавлен (${e instanceof Error ? e.name : 'ошибка'})`)
-      await this.finish(rowId, 'SENT', 'LINK_FAILED').catch(() => undefined)
-      return this.failure(base, 'LINK_FAILED')
+      // SMS с паролем уже у родителя, а запись не сделана: пароль не заработает. Говорим честно, человек нажмёт ещё раз.
+      this.logger.error(`Доступ родителю: SMS ушло, но пароль не сохранён (${e instanceof Error ? e.name : 'ошибка'})`)
+      await this.finish(rowId, 'SENT', 'SAVE_FAILED').catch(() => undefined)
+      return this.failure(base, 'SAVE_FAILED')
     }
   }
 
@@ -385,39 +399,7 @@ export class ParentSmsService {
     }
     const row = await this.reserve(student, relation, phone, actor)
 
-    const password = readablePassword(8)
-    const hash = await bcrypt.hash(password, 10)
-    const delivery = await this.sms.sendOne(phone, parentAccessSms({ phone, password }))
-    if (!delivery.sent) {
-      await this.finish(row.id, 'FAILED', delivery.reason)
-      return this.failure(base, delivery.reason)
-    }
-
-    try {
-      await this.prisma.$transaction(async (tx) => {
-        await tx.user.update({
-          where: { id: account.id },
-          data: { passwordHash: hash, mustChangePassword: true, phone },
-        })
-        // Прежний пароль больше не работает нигде: закрываем все открытые сессии.
-        await tx.refreshToken.updateMany({ where: { userId: account.id, revokedAt: null }, data: { revokedAt: new Date() } })
-        await tx.auditLog.create({
-          data: {
-            actorId: actor.sub,
-            action: 'PASSWORD_CHANGE',
-            entity: 'ParentAccess',
-            entityId: account.id,
-            diff: { via: 'SMS', outcome: 'PASSWORD_RESET', studentId: student.id, relation, phone: maskPhone(phone) },
-          },
-        })
-      })
-      await this.finish(row.id, 'SENT', null, account.id)
-      return { sent: true, outcome: 'PASSWORD_RESET', ...base, account: await this.viewById(actor, student, account.id) }
-    } catch (e) {
-      this.logger.error(`Новый пароль родителю: SMS ушло, но пароль не сохранён (${e instanceof Error ? e.name : 'ошибка'})`)
-      await this.finish(row.id, 'SENT', 'SAVE_FAILED').catch(() => undefined)
-      return this.failure(base, 'SAVE_FAILED')
-    }
+    return this.resend(actor, student, relation, phone, account, row.id, base)
   }
 
   // ───────────────────────────── внутреннее ─────────────────────────────
