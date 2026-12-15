@@ -7,7 +7,6 @@ import { ConfigService } from '@nestjs/config'
  * Имена очередей экспортируем как константы (см. ниже),
  * чтобы избежать опечаток.
  */
-export const QUEUE_TELEGRAM = 'telegram'
 export const QUEUE_PAYMENT_REMINDER = 'payment-reminder'
 export const QUEUE_MONTHLY_REPORT = 'monthly-report'
 export const QUEUE_AUDIT_LOG = 'audit-log'
@@ -35,7 +34,6 @@ export const QUEUE_GRADE_REMINDER = 'grade-reminder'
       }),
     }),
     BullModule.registerQueue(
-      { name: QUEUE_TELEGRAM },
       { name: QUEUE_PAYMENT_REMINDER },
       { name: QUEUE_MONTHLY_REPORT },
       { name: QUEUE_AUDIT_LOG },

@@ -94,6 +94,28 @@ describe('StudentsService', () => {
       )
     })
 
+    it('выпустившиеся и отчисленные (ARCHIVED) в списке по умолчанию не показываются', async () => {
+      prisma.student.findMany.mockResolvedValue([])
+      await service.findAll(adminK1, {})
+
+      expect(prisma.student.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({ status: { not: 'ARCHIVED' } }),
+        }),
+      )
+    })
+
+    it('но их можно запросить явно: ?status=ARCHIVED', async () => {
+      prisma.student.findMany.mockResolvedValue([])
+      await service.findAll(adminK1, { status: 'ARCHIVED' })
+
+      expect(prisma.student.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({ status: 'ARCHIVED' }),
+        }),
+      )
+    })
+
     it('ADMIN может фильтровать по группе своего садика', async () => {
       prisma.student.findMany.mockResolvedValue([])
       await service.findAll(adminK1, { groupId: 'g2' })
@@ -218,6 +240,23 @@ describe('StudentsService', () => {
       await expect(
         service.update('s1', { groupId: 'g2' } as any, teacherK1),
       ).rejects.toThrow(ForbiddenException)
+    })
+
+    it('администратор не переводит ученика в класс другой школы: 404, запись не меняется', async () => {
+      prisma.student.findUnique.mockResolvedValue({ id: 's1', groupId: 'g1', kindergartenId: 'k1' })
+      prisma.group.findUnique.mockResolvedValue({ id: 'gX', kindergartenId: 'k2' })
+      await expect(service.update('s1', { groupId: 'gX' } as any, adminK1)).rejects.toThrow(NotFoundException)
+      prisma.group.findUnique.mockResolvedValue(null)
+      await expect(service.update('s1', { groupId: 'nope' } as any, adminK1)).rejects.toThrow(NotFoundException)
+      expect(prisma.student.update).not.toHaveBeenCalled()
+    })
+
+    it('перевод в другой класс своей школы проходит', async () => {
+      prisma.student.findUnique.mockResolvedValue({ id: 's1', groupId: 'g1', kindergartenId: 'k1' })
+      prisma.group.findUnique.mockResolvedValue({ id: 'g2', kindergartenId: 'k1' })
+      prisma.student.update.mockResolvedValue({})
+      await service.update('s1', { groupId: 'g2' } as any, adminK1)
+      expect(prisma.student.update).toHaveBeenCalled()
     })
 
     it('обновляет ученика своего садика', async () => {

@@ -98,6 +98,13 @@ class ExtraIncomeService {
     ) {
       throw new ForbiddenException('Из другого садика')
     }
+    // Новый класс дохода — только из этой же школы
+    if (dto.groupId) {
+      const g = await this.prisma.group.findUnique({ where: { id: dto.groupId } })
+      if (!g || g.kindergartenId !== existing.kindergartenId) {
+        throw new NotFoundException('Группа не найдена')
+      }
+    }
     return this.prisma.extraIncome.update({
       where: { id },
       data: {

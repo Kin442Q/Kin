@@ -9,6 +9,7 @@ import {
 import { UsersService } from './users.service'
 import { PrismaService } from '../../infrastructure/prisma/prisma.service'
 import { createPrismaMock, PrismaMock } from '../../test-utils/prisma-mock'
+import { RedisService } from '../../infrastructure/redis/redis.service'
 import { AccessService } from '../access/access.service'
 import { createAccessMock, AccessMock, SECRET_HASH } from '../../test-utils/access-mock'
 
@@ -16,18 +17,109 @@ describe('UsersService', () => {
   let service: UsersService
   let prisma: PrismaMock
   let access: AccessMock
+  let redis: { set: jest.Mock; del: jest.Mock }
 
   beforeEach(async () => {
     prisma = createPrismaMock()
     access = createAccessMock()
+    redis = { set: jest.fn(), del: jest.fn() }
     const ref = await Test.createTestingModule({
       providers: [
         UsersService,
         { provide: PrismaService, useValue: prisma },
         { provide: AccessService, useValue: access },
+        { provide: RedisService, useValue: redis },
       ],
     }).compile()
     service = ref.get(UsersService)
+  })
+
+  describe('setActive — отключение и включение пользователя', () => {
+    const admin = { kindergartenId: 'k1', sub: 'adm', role: 'ADMIN' }
+    const director = { kindergartenId: 'k1', sub: 'dir', role: 'SUPER_ADMIN' }
+    const owner = { kindergartenId: null, sub: 'own', role: 'SUPER_ADMIN' }
+    const target = (over: Record<string, unknown> = {}) => ({ id: 't1', role: 'TEACHER', kindergartenId: 'k1', ...over })
+    beforeEach(() => {
+      prisma.user.update.mockResolvedValue({ id: 't1', isActive: false })
+      prisma.refreshToken.updateMany.mockResolvedValue({ count: 1 })
+    })
+
+    it('отключает учителя своей школы и сразу закрывает его входы', async () => {
+      prisma.user.findUnique.mockResolvedValue(target())
+      await service.setActive(admin, 't1', false)
+      expect(prisma.user.update).toHaveBeenCalledWith({ where: { id: 't1' }, data: { isActive: false }, select: { id: true, isActive: true } })
+      expect(prisma.refreshToken.updateMany).toHaveBeenCalledWith({
+        where: { userId: 't1', revokedAt: null },
+        data: { revokedAt: expect.any(Date) },
+      })
+      expect(redis.set).toHaveBeenCalledWith('user:disabled:t1', true, expect.any(Number))
+    })
+
+    it('включение снимает пометку «отключён» и не трогает токены', async () => {
+      prisma.user.findUnique.mockResolvedValue(target())
+      await service.setActive(admin, 't1', true)
+      expect(redis.del).toHaveBeenCalledWith('user:disabled:t1')
+      expect(prisma.refreshToken.updateMany).not.toHaveBeenCalled()
+    })
+
+    it('пользователь другой школы — отказ, ничего не меняется', async () => {
+      prisma.user.findUnique.mockResolvedValue(target({ kindergartenId: 'k2' }))
+      await expect(service.setActive(admin, 't1', false)).rejects.toThrow(ForbiddenException)
+      await expect(service.setActive(director, 't1', false)).rejects.toThrow(ForbiddenException)
+      expect(prisma.user.update).not.toHaveBeenCalled()
+    })
+
+    it('несуществующий пользователь — 404', async () => {
+      prisma.user.findUnique.mockResolvedValue(null)
+      await expect(service.setActive(admin, 'nope', false)).rejects.toThrow(NotFoundException)
+    })
+
+    it('себя отключить нельзя', async () => {
+      prisma.user.findUnique.mockResolvedValue(target({ id: 'adm', role: 'ADMIN' }))
+      await expect(service.setActive(admin, 'adm', false)).rejects.toThrow(ForbiddenException)
+      prisma.user.findUnique.mockResolvedValue(target({ id: 'dir', role: 'SUPER_ADMIN' }))
+      await expect(service.setActive(director, 'dir', false)).rejects.toThrow(ForbiddenException)
+    })
+
+    it('администратор не отключает директора, другого администратора и владельца', async () => {
+      for (const role of ['SUPER_ADMIN', 'ADMIN', 'VIEWER']) {
+        prisma.user.findUnique.mockResolvedValue(target({ role }))
+        await expect(service.setActive(admin, 't1', false)).rejects.toThrow(ForbiddenException)
+      }
+      expect(prisma.user.update).not.toHaveBeenCalled()
+    })
+
+    it('директор школы управляет администратором, но не другим директором и не наблюдателем', async () => {
+      prisma.user.findUnique.mockResolvedValue(target({ role: 'ADMIN' }))
+      await service.setActive(director, 't1', false)
+      expect(prisma.user.update).toHaveBeenCalledTimes(1)
+      for (const role of ['SUPER_ADMIN', 'VIEWER']) {
+        prisma.user.findUnique.mockResolvedValue(target({ role }))
+        await expect(service.setActive(director, 't1', false)).rejects.toThrow(ForbiddenException)
+      }
+    })
+
+    it('владелец платформы управляет любым, кроме себя', async () => {
+      prisma.user.findUnique.mockResolvedValue(target({ role: 'SUPER_ADMIN', kindergartenId: 'k9' }))
+      await service.setActive(owner, 't1', false)
+      expect(prisma.user.update).toHaveBeenCalledTimes(1)
+    })
+  })
+
+  describe('updateTeacher — классы только своей школы', () => {
+    const teacher = { id: 'u2', role: 'TEACHER', kindergartenId: 'k1', lastLoginAt: null }
+    it('чужой класс в teachingGroupIds или groupId — 400, ничего не записывается', async () => {
+      prisma.user.findUnique.mockResolvedValue(teacher)
+      prisma.group.findMany.mockResolvedValue([{ id: 'own' }]) // из двух классов своя школа знает один
+      await expect(
+        service.updateTeacher({ kindergartenId: 'k1' }, 'u2', { teachingGroupIds: ['own', 'foreign'] }),
+      ).rejects.toThrow(BadRequestException)
+      prisma.group.findMany.mockResolvedValue([])
+      await expect(
+        service.updateTeacher({ kindergartenId: 'k1' }, 'u2', { groupId: 'foreign' }),
+      ).rejects.toThrow(BadRequestException)
+      expect(prisma.user.update).not.toHaveBeenCalled()
+    })
   })
 
   describe('listTeachers', () => {
@@ -165,7 +257,21 @@ describe('UsersService', () => {
       ).rejects.toThrow(ConflictException)
     })
 
+    it('класс другой школы привязать нельзя: 400, учитель не создаётся', async () => {
+      prisma.user.findUnique.mockResolvedValue(null)
+      prisma.user.findFirst.mockResolvedValue(null)
+      prisma.group.findMany.mockResolvedValue([]) // в школе k1 такого класса нет
+      await expect(
+        service.createTeacher({ kindergartenId: 'k1' }, { ...validDto, groupId: 'foreign' }),
+      ).rejects.toThrow(BadRequestException)
+      expect(prisma.group.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { id: { in: ['foreign'] }, kindergartenId: 'k1' } }),
+      )
+      expect(prisma.user.create).not.toHaveBeenCalled()
+    })
+
     it('409 если у группы уже есть учитель', async () => {
+      prisma.group.findMany.mockResolvedValue([{ id: 'g1' }])
       prisma.user.findUnique.mockResolvedValue(null)
       prisma.user.findFirst
         .mockResolvedValueOnce(null) // phone check

@@ -21,7 +21,7 @@ export class LoginDto {
   @IsString()
   login?: string
 
-  @ApiProperty({ example: 'Admin123456!' })
+  @ApiProperty({ example: 'your-password' })
   @IsString()
   @MinLength(1)
   password!: string

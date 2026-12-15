@@ -1,5 +1,9 @@
 name: CI
 
+# CI читает код и ничего не пишет в репозиторий
+permissions:
+  contents: read
+
 on:
   push:
     branches: [main]
@@ -25,7 +29,8 @@ jobs:
           cache: 'npm'
 
       - name: Install dependencies
-        run: npm ci || npm install
+        # Только по lock-файлу: «npm install» молча собрал бы другие версии, чем у нас проверены
+        run: npm ci
 
       - name: Typecheck
         run: npm run lint
@@ -50,7 +55,8 @@ jobs:
           cache-dependency-path: server/package-lock.json
 
       - name: Install dependencies
-        run: npm ci || npm install
+        # Только по lock-файлу: «npm install» молча собрал бы другие версии, чем у нас проверены
+        run: npm ci
 
       # Тесты мокают PrismaService, но импортируют enum'ы из @prisma/client —
       # поэтому клиент нужно сгенерировать перед jest.
@@ -59,3 +65,24 @@ jobs:
 
       - name: Unit tests (jest)
         run: npm test
+
+  # Известные уязвимости в зависимостях. Не блокирует слияние: часть замечаний закрывается только
+  # переходом NestJS 10 → 11/12 (отдельная работа), но список виден в каждом запуске.
+  audit:
+    name: Audit (npm audit, production)
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Frontend
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: Backend
+        working-directory: server
+        run: npm audit --omit=dev --audit-level=high

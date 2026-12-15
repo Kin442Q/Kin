@@ -1,4 +1,6 @@
 import {
+  HttpException,
+  HttpStatus,
   Injectable,
   UnauthorizedException,
   BadRequestException,
@@ -34,6 +36,14 @@ const STUDENT_FAIL_TTL_SEC = 15 * 60
 /** Вход по телефону: пароль из SMS короткий, поэтому подбор ограничен так же, как у ученика. */
 const PHONE_MAX_FAILS = 10
 const PHONE_FAIL_TTL_SEC = 15 * 60
+
+/** Вход сотрудников: подбор пароля ограничен на пару «адрес + IP» и на сам аккаунт (за 15 минут). */
+const LOGIN_FAIL_TTL_SEC = 15 * 60
+const LOGIN_MAX_ATTEMPTS_PER_IP = 10
+const LOGIN_MAX_ATTEMPTS_PER_ACCOUNT = 60
+/** Токен обновления, уже использованный раньше этого срока и предъявленный снова, считается украденным. */
+const REFRESH_REUSE_GRACE_MS = 20_000
+const REFRESH_ROTATED_TTL_SEC = 31 * 24 * 3600
 const LINK_DEAD = 'Ссылка не работает. Попросите классного руководителя выдать новую.'
 
 export interface TokenPair {
@@ -69,6 +79,12 @@ export class AuthService {
       const raw = dto.login.toLowerCase().trim()
       return this.loginStudentWithPassword(raw.includes('@') ? raw : `${raw}@${STUDENT_LOGIN_DOMAIN}`, dto.password, meta)
     }
+
+    // Попытка засчитывается до проверки пароля: параллельными запросами лимит не обойти.
+    const resetAttempts = await this.reserveLoginAttempt(
+      dto.email ? dto.email.toLowerCase().trim() : dto.phone!.trim(),
+      meta.ip,
+    )
 
     let user: User
     if (dto.email) {
@@ -115,6 +131,7 @@ export class AuthService {
 
     // По номеру телефона ученик не входит: у учеников есть только выданный логин.
     if (user.role === 'STUDENT') throw new UnauthorizedException(STUDENT_USE_LINK)
+    await resetAttempts()
 
     const tokens = await this.issueTokens(user, meta)
 
@@ -171,17 +188,15 @@ export class AuthService {
     if (!user || user.role !== 'STUDENT' || !user.isActive) throw bad()
     if (!user.passwordIssuedAt) throw new UnauthorizedException(STUDENT_NO_PASSWORD)
 
+    // Попытка засчитывается до проверки пароля (атомарно): иначе 40 параллельных запросов проходят мимо лимита.
     const failKey = `student-login-fails:${user.id}`
-    const fails = (await this.redis.get<number>(failKey)) ?? 0
-    if (fails >= STUDENT_MAX_FAILS) {
+    const attempt = await this.redis.incr(failKey, STUDENT_FAIL_TTL_SEC)
+    if (attempt > STUDENT_MAX_FAILS) {
       throw new UnauthorizedException(
         'Слишком много неверных попыток. Подождите 15 минут или попросите классного руководителя выдать новый пароль',
       )
     }
-    if (!(await bcrypt.compare(password, user.passwordHash))) {
-      await this.redis.set(failKey, fails + 1, STUDENT_FAIL_TTL_SEC)
-      throw bad()
-    }
+    if (!(await bcrypt.compare(password, user.passwordHash))) throw bad()
     await this.redis.del(failKey)
 
     await this.assertStudentMayEnter(user, bad)
@@ -189,6 +204,28 @@ export class AuthService {
     const tokens = await this.issueTokens(user, meta)
     await this.prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } })
     return tokens
+  }
+
+  /**
+   * Учитывает попытку входа сотрудника и закрывает вход при подборе пароля. Возвращает функцию,
+   * которую нужно вызвать после успешного входа (она сбрасывает счётчик «адрес + IP»).
+   */
+  private async reserveLoginAttempt(ident: string, ip?: string): Promise<() => Promise<void>> {
+    const perIp = `login-fails:ip:${ident}:${ip ?? '-'}`
+    const perAccount = `login-fails:acct:${ident}`
+    const [a, b] = await Promise.all([
+      this.redis.incr(perIp, LOGIN_FAIL_TTL_SEC),
+      this.redis.incr(perAccount, LOGIN_FAIL_TTL_SEC),
+    ])
+    if (a > LOGIN_MAX_ATTEMPTS_PER_IP || b > LOGIN_MAX_ATTEMPTS_PER_ACCOUNT) {
+      throw new HttpException(
+        'Слишком много попыток входа. Подождите 15 минут и попробуйте снова.',
+        HttpStatus.TOO_MANY_REQUESTS,
+      )
+    }
+    return async () => {
+      await this.redis.del(perIp)
+    }
   }
 
   // -------------------------------------------------------------------
@@ -300,28 +337,48 @@ export class AuthService {
   // Refresh — ротация
   // -------------------------------------------------------------------
   async refresh(payload: { sub: string; jti: string; raw: string }, meta: { userAgent?: string; ip?: string }) {
+    const invalid = () => new UnauthorizedException('Refresh-token недействителен')
     const stored = await this.prisma.refreshToken.findUnique({ where: { jti: payload.jti } })
-    if (!stored || stored.revokedAt || stored.expiresAt < new Date()) {
-      // Возможная попытка подмены — отзываем все токены пользователя для безопасности.
-      if (stored && !stored.revokedAt) {
-        await this.prisma.refreshToken.updateMany({
-          where: { userId: stored.userId, revokedAt: null },
-          data: { revokedAt: new Date() },
-        })
-      }
-      throw new UnauthorizedException('Refresh-token недействителен')
+    if (!stored) throw invalid()
+    if (stored.revokedAt) {
+      // Уже использованный токен предъявлен снова: либо две вкладки обновились одновременно (тогда просто отказ),
+      // либо токен украден — тогда закрываем все сессии пользователя.
+      await this.handleRefreshReuse(stored.userId, payload.jti)
+      throw invalid()
     }
+    if (stored.expiresAt < new Date()) throw invalid()
     const hashOk = stored.tokenHash === this.hashToken(payload.raw)
     if (!hashOk) throw new UnauthorizedException('Refresh-token не совпадает')
 
-    // Помечаем старый отозванным и выдаём новый — rotation pattern.
-    await this.prisma.refreshToken.update({
-      where: { id: stored.id },
+    // Ротация атомарна: только один из параллельных запросов успеет отозвать старый токен.
+    const rotated = await this.prisma.refreshToken.updateMany({
+      where: { id: stored.id, revokedAt: null },
       data: { revokedAt: new Date() },
     })
+    if (rotated.count !== 1) throw invalid()
+    await this.redis.set(`rt:rotated:${payload.jti}`, Date.now(), REFRESH_ROTATED_TTL_SEC)
 
-    const user = await this.prisma.user.findUniqueOrThrow({ where: { id: stored.userId } })
+    const user = await this.prisma.user.findUnique({ where: { id: stored.userId } })
+    if (!user || !user.isActive) {
+      // Отключённый аккаунт больше не получает новых токенов, а выданные закрываются.
+      await this.prisma.refreshToken.updateMany({
+        where: { userId: stored.userId, revokedAt: null },
+        data: { revokedAt: new Date() },
+      })
+      throw new UnauthorizedException('Аккаунт отключён')
+    }
     return this.issueTokens(user, meta)
+  }
+
+  /** Повторное предъявление уже обменянного токена спустя время — признак кражи: закрываем все сессии. */
+  private async handleRefreshReuse(userId: string, jti: string) {
+    const rotatedAt = await this.redis.get<number>(`rt:rotated:${jti}`)
+    if (typeof rotatedAt !== 'number') return // токен закрыт выходом/сменой пароля, а не обменом
+    if (Date.now() - rotatedAt < REFRESH_REUSE_GRACE_MS) return // гонка двух вкладок
+    await this.prisma.refreshToken.updateMany({
+      where: { userId, revokedAt: null },
+      data: { revokedAt: new Date() },
+    })
   }
 
   // -------------------------------------------------------------------

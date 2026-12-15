@@ -19,7 +19,7 @@ describe('AuthService', () => {
   let service: AuthService
   let prisma: PrismaMock
   let jwt: { signAsync: jest.Mock }
-  let redis: { set: jest.Mock; get: jest.Mock; del: jest.Mock }
+  let redis: { set: jest.Mock; get: jest.Mock; del: jest.Mock; incr: jest.Mock }
   let notifications: { send: jest.Mock }
   let features: { enabledKeys: jest.Mock; isEnabled: jest.Mock }
   let mail: { isConfigured: jest.Mock; send: jest.Mock }
@@ -49,7 +49,7 @@ describe('AuthService', () => {
     jwt = {
       signAsync: jest.fn().mockResolvedValue('signed-token'),
     }
-    redis = { set: jest.fn(), get: jest.fn().mockResolvedValue(null), del: jest.fn() }
+    redis = { set: jest.fn(), get: jest.fn().mockResolvedValue(null), del: jest.fn(), incr: jest.fn().mockResolvedValue(1) }
     notifications = { send: jest.fn() }
     features = {
       enabledKeys: jest.fn().mockResolvedValue(['groups', 'chat']),
@@ -249,18 +249,18 @@ describe('AuthService', () => {
 
       it('неверный пароль: 401 и счётчик попыток растёт', async () => {
         prisma.user.findUnique.mockResolvedValue(await studentRow())
-        redis.get.mockResolvedValue(3)
+        redis.incr.mockResolvedValue(4)
 
         await expect(service.login({ login: 'st4k9x2m', password: 'wrong' }, {})).rejects.toThrow(
           /Неверный логин или пароль/,
         )
-        expect(redis.set).toHaveBeenCalledWith('student-login-fails:stu1', 4, 900)
+        expect(redis.incr).toHaveBeenCalledWith('student-login-fails:stu1', 900)
         expect(jwt.signAsync).not.toHaveBeenCalled()
       })
 
       it('10 неверных попыток закрывают вход даже с верным паролем', async () => {
         prisma.user.findUnique.mockResolvedValue(await studentRow())
-        redis.get.mockResolvedValue(10)
+        redis.incr.mockResolvedValue(11)
 
         await expect(service.login({ login: 'st4k9x2m', password: 'abcd2345' }, {})).rejects.toThrow(
           /Слишком много неверных попыток/,
@@ -496,6 +496,102 @@ describe('AuthService', () => {
     })
   })
 
+  describe('лимит попыток входа сотрудника', () => {
+    it('после 10 попыток с одного адреса вход закрыт даже с верным паролем', async () => {
+      prisma.user.findUnique.mockResolvedValue({ ...fakeUser, passwordHash: await bcrypt.hash('Secret123', 4) })
+      redis.incr.mockResolvedValue(11)
+      await expect(service.login({ email: 'admin@kg.tj', password: 'Secret123' }, { ip: '1.2.3.4' })).rejects.toMatchObject({
+        status: 429,
+      })
+      expect(jwt.signAsync).not.toHaveBeenCalled()
+    })
+
+    it('счётчик ведётся и по адресу+IP, и по аккаунту; успешный вход сбрасывает счётчик адреса+IP', async () => {
+      prisma.user.findUnique.mockResolvedValue({ ...fakeUser, passwordHash: await bcrypt.hash('Secret123', 4) })
+      prisma.refreshToken.create.mockResolvedValue({})
+      await service.login({ email: 'Admin@kg.tj ', password: 'Secret123' }, { ip: '1.2.3.4' })
+      expect(redis.incr).toHaveBeenCalledWith('login-fails:ip:admin@kg.tj:1.2.3.4', 900)
+      expect(redis.incr).toHaveBeenCalledWith('login-fails:acct:admin@kg.tj', 900)
+      expect(redis.del).toHaveBeenCalledWith('login-fails:ip:admin@kg.tj:1.2.3.4')
+    })
+
+    it('общий лимит на аккаунт (подбор с разных адресов) тоже закрывает вход', async () => {
+      prisma.user.findUnique.mockResolvedValue({ ...fakeUser, passwordHash: await bcrypt.hash('Secret123', 4) })
+      redis.incr.mockImplementation(async (key: string) => (key.startsWith('login-fails:acct:') ? 61 : 1))
+      await expect(service.login({ email: 'admin@kg.tj', password: 'Secret123' }, { ip: '9.9.9.9' })).rejects.toMatchObject({
+        status: 429,
+      })
+    })
+  })
+
+  describe('refresh — обновление входа', () => {
+    const raw = 'refresh-raw-token'
+    const hash = createHash('sha256').update(raw).digest('hex')
+    const stored = (over: Record<string, unknown> = {}) => ({
+      id: 'rt1',
+      userId: 'u1',
+      jti: 'j1',
+      tokenHash: hash,
+      expiresAt: new Date(Date.now() + 86_400_000),
+      revokedAt: null,
+      ...over,
+    })
+    const payload = { sub: 'u1', jti: 'j1', raw }
+
+    it('обычное обновление: старый токен закрыт одним условным запросом, выдана новая пара', async () => {
+      prisma.refreshToken.findUnique.mockResolvedValue(stored())
+      prisma.refreshToken.updateMany.mockResolvedValue({ count: 1 })
+      prisma.refreshToken.create.mockResolvedValue({})
+      prisma.user.findUnique.mockResolvedValue(fakeUser)
+      const res = await service.refresh(payload, {})
+      expect(res.accessToken).toBe('signed-token')
+      expect(prisma.refreshToken.updateMany).toHaveBeenCalledWith({
+        where: { id: 'rt1', revokedAt: null },
+        data: { revokedAt: expect.any(Date) },
+      })
+      expect(redis.set).toHaveBeenCalledWith('rt:rotated:j1', expect.any(Number), expect.any(Number))
+    })
+
+    it('отключённый пользователь новых токенов не получает, остальные его токены закрываются', async () => {
+      prisma.refreshToken.findUnique.mockResolvedValue(stored())
+      prisma.refreshToken.updateMany.mockResolvedValue({ count: 1 })
+      prisma.user.findUnique.mockResolvedValue({ ...fakeUser, isActive: false })
+      await expect(service.refresh(payload, {})).rejects.toThrow(UnauthorizedException)
+      expect(prisma.refreshToken.create).not.toHaveBeenCalled()
+      expect(prisma.refreshToken.updateMany).toHaveBeenLastCalledWith({
+        where: { userId: 'u1', revokedAt: null },
+        data: { revokedAt: expect.any(Date) },
+      })
+    })
+
+    it('параллельный запрос, проигравший гонку, получает отказ и токенов не выдаёт', async () => {
+      prisma.refreshToken.findUnique.mockResolvedValue(stored())
+      prisma.refreshToken.updateMany.mockResolvedValue({ count: 0 })
+      await expect(service.refresh(payload, {})).rejects.toThrow(UnauthorizedException)
+      expect(prisma.refreshToken.create).not.toHaveBeenCalled()
+    })
+
+    it('старый токен предъявлен повторно спустя время: закрываются все сессии пользователя', async () => {
+      prisma.refreshToken.findUnique.mockResolvedValue(stored({ revokedAt: new Date() }))
+      redis.get.mockResolvedValue(Date.now() - 60_000)
+      prisma.refreshToken.updateMany.mockResolvedValue({ count: 2 })
+      await expect(service.refresh(payload, {})).rejects.toThrow(UnauthorizedException)
+      expect(prisma.refreshToken.updateMany).toHaveBeenCalledWith({
+        where: { userId: 'u1', revokedAt: null },
+        data: { revokedAt: expect.any(Date) },
+      })
+    })
+
+    it('повтор через секунды (две вкладки) или токен закрыт выходом: отказ, но чужие сессии целы', async () => {
+      prisma.refreshToken.findUnique.mockResolvedValue(stored({ revokedAt: new Date() }))
+      redis.get.mockResolvedValue(Date.now() - 2_000)
+      await expect(service.refresh(payload, {})).rejects.toThrow(UnauthorizedException)
+      redis.get.mockResolvedValue(null)
+      await expect(service.refresh(payload, {})).rejects.toThrow(UnauthorizedException)
+      expect(prisma.refreshToken.updateMany).not.toHaveBeenCalled()
+    })
+  })
+
   describe('loginWithStudentLink', () => {
     const studentUser = {
       ...fakeUser,
@@ -667,8 +763,8 @@ describe('AuthService', () => {
         expiresAt: new Date(Date.now() + 86400000),
         tokenHash: hashToken(raw),
       })
-      prisma.refreshToken.update.mockResolvedValue({})
-      prisma.user.findUniqueOrThrow.mockResolvedValue(fakeUser)
+      prisma.refreshToken.updateMany.mockResolvedValue({ count: 1 })
+      prisma.user.findUnique.mockResolvedValue(fakeUser)
       prisma.refreshToken.create.mockResolvedValue({})
 
       const res = await service.refresh(
@@ -678,8 +774,8 @@ describe('AuthService', () => {
 
       expect(res.accessToken).toBe('signed-token')
       // Старый токен помечен revoked
-      expect(prisma.refreshToken.update).toHaveBeenCalledWith({
-        where: { id: 'rt1' },
+      expect(prisma.refreshToken.updateMany).toHaveBeenCalledWith({
+        where: { id: 'rt1', revokedAt: null },
         data: expect.objectContaining({ revokedAt: expect.any(Date) }),
       })
     })

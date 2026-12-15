@@ -1,5 +1,6 @@
 import { CallHandler, ExecutionContext, Injectable, Logger, NestInterceptor } from '@nestjs/common'
 import { Observable, tap } from 'rxjs'
+import { scrubUrl } from '../log-scrub'
 
 /**
  * Лёгкий логгер: метод, URL, время выполнения. nestjs-pino пишет более
@@ -17,7 +18,7 @@ export class LoggingInterceptor implements NestInterceptor {
     return next.handle().pipe(
       tap(() => {
         const ms = Date.now() - start
-        this.logger.log(`${req.method} ${req.originalUrl ?? req.url} ${ms}ms`)
+        this.logger.log(`${req.method} ${scrubUrl(req.originalUrl ?? req.url)} ${ms}ms`)
       }),
     )
   }

@@ -101,6 +101,7 @@ export function createPrismaMock() {
     termGrade: model(),
     parentVerdict: model(),
     verdictConfig: model(),
+    timeEntry: model(),
     $transaction,
     $queryRaw: jest.fn(),
     $disconnect: jest.fn(),

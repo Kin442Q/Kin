@@ -44,7 +44,8 @@ export class GroupsService {
       )
       if (ids.length === 0) return []
       return this.prisma.group.findMany({
-        where: { id: { in: ids } },
+        // Выпущенные классы (isActive: false после перевода на новый год) в списках не нужны.
+        where: { id: { in: ids }, isActive: true },
         orderBy: { createdAt: 'asc' },
         include: {
           _count: { select: { students: true, teachers: true } },
@@ -53,9 +54,10 @@ export class GroupsService {
       })
     }
     return this.prisma.group.findMany({
-      where: user.kindergartenId
-        ? { kindergartenId: user.kindergartenId }
-        : {},
+      where: {
+        isActive: true,
+        ...(user.kindergartenId ? { kindergartenId: user.kindergartenId } : {}),
+      },
       orderBy: { createdAt: 'asc' },
       include: {
           _count: { select: { students: true, teachers: true } },

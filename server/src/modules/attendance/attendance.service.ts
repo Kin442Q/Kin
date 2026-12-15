@@ -90,6 +90,22 @@ export class AttendanceService {
   }
 
   /**
+   * Класс по id, если пользователю можно в его школу: нет класса — 404, чужая школа — 403.
+   * Владелец платформы (без школы) проходит к любому классу.
+   */
+  private async groupOfOwnSchool(user: AuthUser, groupId: string) {
+    const group = await this.prisma.group.findUnique({
+      where: { id: groupId },
+      select: { id: true, kindergartenId: true },
+    })
+    if (!group) throw new NotFoundException('Класс не найден')
+    if (user.kindergartenId && group.kindergartenId !== user.kindergartenId) {
+      throw new ForbiddenException('Класс из другой школы')
+    }
+    return group
+  }
+
+  /**
    * Пропуски одного класса за период: все отметки, кроме «присутствует».
    * TEACHER — только свой класс, остальные — класс своей школы.
    *
@@ -100,14 +116,7 @@ export class AttendanceService {
     user: AuthUser,
     params: { groupId: string; from: string; to: string; subjectId?: string },
   ) {
-    const group = await this.prisma.group.findUnique({
-      where: { id: params.groupId },
-      select: { id: true, kindergartenId: true },
-    })
-    if (!group) throw new NotFoundException('Класс не найден')
-    if (user.kindergartenId && group.kindergartenId !== user.kindergartenId) {
-      throw new ForbiddenException('Класс из другой школы')
-    }
+    const group = await this.groupOfOwnSchool(user, params.groupId)
     if (user.role === 'TEACHER' && !(await this.teacherGroupIds(user)).includes(group.id)) {
       throw new ForbiddenException('Это не ваш класс')
     }
@@ -323,10 +332,12 @@ export class AttendanceService {
 
   /**
    * Статистика по группе за период (raw SQL — быстрая агрегация одним запросом).
+   * Только класс своей школы: сам SQL школу не фильтрует.
    */
-  async groupStats(groupId: string, from: string, to: string) {
-    const fromDate = new Date(from)
-    const toDate = new Date(to)
+  async groupStats(user: AuthUser, params: { groupId: string; from: string; to: string }) {
+    const { id: groupId } = await this.groupOfOwnSchool(user, params.groupId)
+    const fromDate = new Date(params.from)
+    const toDate = new Date(params.to)
     const rows = await this.prisma.$queryRaw<
       Array<{ status: string; count: bigint }>
     >`

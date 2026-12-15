@@ -7,7 +7,6 @@ import {
 } from '@nestjs/common'
 import { PaymentMethod, Prisma } from '@prisma/client'
 import { PrismaService } from '../../infrastructure/prisma/prisma.service'
-import { TelegramLinkService } from '../telegram/telegram-link.service'
 import { PushService } from '../push/push.module'
 import type { AuthUser } from '../../common/types/jwt-payload'
 import { ClassAccessService } from '../class-access/class-access.service'
@@ -27,7 +26,6 @@ export class PaymentsService {
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly telegram: TelegramLinkService,
     private readonly push: PushService,
     private readonly access: ClassAccessService,
   ) {}
@@ -81,7 +79,7 @@ export class PaymentsService {
 
   /**
    * Создать или обновить платёж по [studentId, month].
-   * При установке paid:true автоматически шлёт Telegram-уведомление.
+   * При установке paid:true автоматически шлёт push-уведомление родителям.
    */
   async upsert(user: AuthUser, dto: UpsertPaymentDto) {
     if (!dto.studentId) throw new BadRequestException('studentId обязателен')
@@ -151,11 +149,6 @@ export class PaymentsService {
 
     // При переходе "не оплачено → оплачено" шлём уведомление родителям
     if (becamePaid) {
-      this.notifyPaid(student, dto.month, dto.amount).catch((e) => {
-        this.logger.error(
-          `[payments] notifyPaid failed: ${e?.message || e}`,
-        )
-      })
       this.push
         .sendToStudentParents(student.id, {
           title: 'Оплата принята ✅',
@@ -187,42 +180,5 @@ export class PaymentsService {
     }
     await this.prisma.payment.delete({ where: { id } })
     return { success: true }
-  }
-
-  // ----------------------------------------------------------------
-  // Notification helpers
-  // ----------------------------------------------------------------
-
-  private async notifyPaid(
-    student: {
-      id: string
-      firstName: string
-      lastName: string
-      group?: { name: string } | null
-      motherPhone: string | null
-      fatherPhone: string | null
-    },
-    month: string,
-    amount: number,
-  ) {
-    const phones = [student.motherPhone, student.fatherPhone].filter(
-      Boolean,
-    ) as string[]
-
-    if (phones.length === 0) {
-      this.logger.log(
-        `[payments] notifyPaid: у ребёнка ${student.id} нет телефонов`,
-      )
-      return
-    }
-
-    await this.telegram.sendPaymentConfirmation({
-      phones,
-      studentName: `${student.firstName} ${student.lastName}`,
-      groupName: student.group?.name,
-      amount,
-      paid: true,
-      month,
-    })
   }
 }

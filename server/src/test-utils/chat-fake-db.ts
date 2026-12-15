@@ -258,7 +258,7 @@ export function createFakeChatDb(seed: FakeSeed) {
           extraParents: (s.extraParentIds ?? []).filter(alive).map((id) => ({ id })),
         }
       },
-      findMany: async () => [] as Any[], // телефоны детей для Telegram — в этих тестах не нужны
+      findMany: async () => [] as Any[], // в этих тестах не нужны
     },
   }
 

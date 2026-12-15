@@ -6,6 +6,7 @@ import {
   ForbiddenException,
 } from "@nestjs/common";
 import { PrismaService } from "../../infrastructure/prisma/prisma.service";
+import { RedisService } from "../../infrastructure/redis/redis.service";
 import {
   AccessService,
   assertNoPassword,
@@ -36,6 +37,8 @@ interface ActorContext {
   kindergartenId?: string | null;
   /** id текущего админа: свой email через карточку учителя не меняют */
   sub?: string;
+  /** роль текущего пользователя (из JWT) */
+  role?: string;
 }
 
 @Injectable()
@@ -43,6 +46,7 @@ export class UsersService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly access: AccessService,
+    private readonly redis: RedisService,
   ) {}
 
   /** Список пользователей текущего садика. */
@@ -124,6 +128,9 @@ export class UsersService {
       throw new ConflictException("Учитель с таким телефоном уже есть");
     }
 
+    // Класс должен быть из этой же школы
+    await this.assertGroupsInSchool(actor.kindergartenId, [dto.groupId]);
+
     // Если указана группа — проверить что у неё ещё нет учителя
     if (dto.groupId) {
       const occupiedTeacher = await this.prisma.user.findFirst({
@@ -167,6 +174,22 @@ export class UsersService {
     return { ...user, access };
   }
 
+  /** Все указанные классы должны быть из школы пользователя: класс другой школы привязать нельзя. */
+  private async assertGroupsInSchool(
+    kindergartenId: string | null | undefined,
+    groupIds: Array<string | null | undefined>,
+  ) {
+    const ids = Array.from(new Set(groupIds.filter((x): x is string => !!x)));
+    if (ids.length === 0) return;
+    const found = await this.prisma.group.findMany({
+      where: { id: { in: ids }, kindergartenId: kindergartenId ?? null },
+      select: { id: true },
+    });
+    if (found.length !== ids.length) {
+      throw new BadRequestException("Класс не найден в вашей школе");
+    }
+  }
+
   /** Обновление учителя. */
   async updateTeacher(
     actor: ActorContext,
@@ -188,6 +211,9 @@ export class UsersService {
         "Нельзя редактировать учителя другого садика",
       );
     }
+
+    // Классы учителя — только из его школы (иначе он увидел бы дневник и детей чужой школы)
+    await this.assertGroupsInSchool(teacher.kindergartenId, [dto.groupId, ...(dto.teachingGroupIds ?? [])]);
 
     // Новый email проверяем до записи; письмо со ссылкой уйдёт на него (к старой почте доступа может не быть).
     const newEmail = await this.access.checkEmailChange(actor, teacher, dto.email);
@@ -244,11 +270,47 @@ export class UsersService {
     return { success: true };
   }
 
-  setActive(actor: ActorContext, id: string, isActive: boolean) {
-    return this.prisma.user.update({
+  /**
+   * Включить или отключить пользователя. Только в своей школе (владелец платформы — везде), нельзя трогать
+   * себя и тех, кто по должности выше: администратор управляет учителями, родителями и учениками.
+   * При отключении все входы человека закрываются сразу.
+   */
+  async setActive(actor: ActorContext, id: string, isActive: boolean) {
+    const target = await this.prisma.user.findUnique({
+      where: { id },
+      select: { id: true, role: true, kindergartenId: true },
+    });
+    if (!target) throw new NotFoundException("Пользователь не найден");
+    if (actor.kindergartenId && target.kindergartenId !== actor.kindergartenId) {
+      throw new ForbiddenException("Пользователь из другого учреждения");
+    }
+    if (actor.sub && target.id === actor.sub) {
+      throw new ForbiddenException("Нельзя менять доступ самому себе");
+    }
+    const allowed =
+      actor.role === "ADMIN"
+        ? ["TEACHER", "PARENT", "STUDENT"]
+        : ["ADMIN", "TEACHER", "PARENT", "STUDENT", ...(actor.kindergartenId ? [] : ["SUPER_ADMIN", "VIEWER"])];
+    if (!allowed.includes(target.role)) {
+      throw new ForbiddenException("Недостаточно прав для этого пользователя");
+    }
+
+    const updated = await this.prisma.user.update({
       where: { id },
       data: { isActive },
+      select: { id: true, isActive: true },
     });
+    if (isActive) {
+      await this.redis.del(`user:disabled:${id}`);
+    } else {
+      // access-токен живёт до 15 минут: помечаем аккаунт отключённым и закрываем все refresh-токены.
+      await this.redis.set(`user:disabled:${id}`, true, 20 * 60);
+      await this.prisma.refreshToken.updateMany({
+        where: { userId: id, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+    }
+    return updated;
   }
 
   private normalizePhone(p: string): string {

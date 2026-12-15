@@ -63,11 +63,11 @@ THROTTLE_TTL=60
 THROTTLE_LIMIT=120
 TRUST_PROXY=1
 ALERT_EMAIL=<ваша почта для писем об ошибках сервера>
-TELEGRAM_BOT_TOKEN=<ваш токен от @BotFather>
 CORS_ORIGIN=https://<ваш-домен>.pages.dev
 ```
 
 > ⚠️ После деплоя фронта на Cloudflare вернитесь и обновите `CORS_ORIGIN`.
+> Только точные адреса через запятую, например `https://tahlilgar.cyou,https://www.tahlilgar.cyou`. Маски (`*.github.io`, `*.pages.dev`) не работают: так задумано, потому что чужой сайт на таком домене получил бы право читать данные школы от имени вошедшего человека.
 
 ### 2.5. Запуск миграций
 
@@ -137,13 +137,6 @@ railway connect Postgres
 ```
 
 Проще — запустить локально `cd server && npx prisma db seed` против production-DATABASE_URL.
-
----
-
-## 6. Telegram-бот
-
-В Railway переменной `TELEGRAM_BOT_TOKEN` укажите токен от [@BotFather](https://t.me/BotFather).
-Воркер очереди уже работает в том же контейнере — никаких отдельных деплоев не нужно.
 
 ---
 

@@ -17,7 +17,7 @@
 - 🧩 **Группы / классы**, 👨‍🏫 **сотрудники** и ФОТ, 📅 **расписание**, 🍽️ **меню**.
 - ✅ **Посещаемость** + 💰 **оплата** (статусы, способы, долги).
 - 💬 **Чат** родитель ↔ сотрудник с разделением каналов (см. ниже).
-- 🔔 **Уведомления**: realtime (Socket.io), **push** (Expo) и **Telegram-бот**.
+- 🔔 **Уведомления**: realtime (Socket.io), и **push** (Expo).
 
 ### Режим школы
 - 📚 **Предметы**, ✍️ **оценки** (электронный журнал), 📝 **домашние задания**.
@@ -35,7 +35,7 @@
 - **ADMIN** — родитель ↔ администрация (финансы/оплата). Напоминания об оплате
   отправляет **только админ**; учителю этот канал недоступен ни в списке, ни по прямой ссылке.
 
-Сообщения доставляются мгновенно через Socket.io, дублируются в Telegram-бот и push.
+Сообщения доставляются мгновенно через Socket.io, дублируются push-уведомлением.
 
 ### Роли
 | Роль | Доступ |
@@ -62,9 +62,9 @@
 
 **Backend** (`/server`)
 - NestJS 10 · Prisma 5 · PostgreSQL
-- Redis + BullMQ (очереди: Telegram, отчёты)
+- Redis + BullMQ (очереди: напоминания, отчёты)
 - JWT (access + refresh) · class-validator · Swagger
-- Socket.io (WebSocket gateway) · Telegram Bot API
+- Socket.io (WebSocket gateway)
 
 **Деплой**
 - Backend + Postgres → **Railway** (Docker, миграции при старте контейнера)
@@ -91,7 +91,7 @@
 ├── server/               # NestJS
 │   ├── prisma/           # schema.prisma + migrations + seed
 │   └── src/
-│       ├── modules/      # auth, chat, payments, telegram, school, terms, ...
+│       ├── modules/      # auth, chat, payments, school, terms, ...
 │       ├── infrastructure/  # prisma, bullmq, redis
 │       └── common/       # guards, decorators, types
 │
@@ -105,7 +105,7 @@
 ### Backend
 ```bash
 cd server
-св         # DATABASE_URL, JWT-секреты, REDIS_URL, TELEGRAM_BOT_TOKEN
+св         # DATABASE_URL, JWT-секреты, REDIS_URL
 npm install
 npx prisma generate
 npx prisma migrate dev

@@ -73,7 +73,7 @@ describe('GroupsService', () => {
 
       expect(res).toHaveLength(1)
       expect(prisma.group.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({ where: { id: { in: ['g1'] } } }),
+        expect.objectContaining({ where: { id: { in: ['g1'] }, isActive: true } }),
       )
     })
 
@@ -111,8 +111,17 @@ describe('GroupsService', () => {
       await service.findAll(adminUser)
 
       expect(prisma.group.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({ where: { kindergartenId: 'k1' } }),
+        expect.objectContaining({ where: { isActive: true, kindergartenId: 'k1' } }),
       )
+    })
+
+    it('выпущенные классы (isActive: false после перевода на новый год) в списке не показываются', async () => {
+      prisma.group.findMany.mockResolvedValue([])
+
+      await service.findAll(adminUser)
+
+      const where = prisma.group.findMany.mock.calls[0][0].where
+      expect(where.isActive).toBe(true)
     })
 
     it('Глобальный супер-админ видит все группы', async () => {
@@ -120,7 +129,7 @@ describe('GroupsService', () => {
       await service.findAll(globalOwner)
 
       expect(prisma.group.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({ where: {} }),
+        expect.objectContaining({ where: { isActive: true } }),
       )
     })
   })

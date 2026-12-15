@@ -52,8 +52,6 @@ export const envValidationSchema = Joi.object({
   GRADE_FOLLOWUP_DELAY_MINUTES: Joi.string().optional().allow(''),
   GRADE_FOLLOWUP_NO_SCHEDULE_TIME: Joi.string().optional().allow(''),
 
-  TELEGRAM_BOT_TOKEN: Joi.string().optional().allow(''),
-  TELEGRAM_CHAT_ID: Joi.string().optional().allow(''),
 
   STORAGE_DRIVER: Joi.string().valid('local').default('local'),
   STORAGE_DIR: Joi.string().optional().allow(''),
