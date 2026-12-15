@@ -11243,10 +11243,6 @@
     "en": "Give access",
     "tg": "Додани дастрасӣ"
   },
-  "Отправить новый пароль": {
-    "en": "Send a new password",
-    "tg": "Фиристодани рамзи нав"
-  },
   "Мама": {
     "en": "Mother",
     "tg": "Модар"
@@ -11323,10 +11319,6 @@
     "en": "Not sent: {0}",
     "tg": "Фиристода нашуд: {0}"
   },
-  "Аккаунт родителя уже есть": {
-    "en": "Parent account already exists",
-    "tg": "Ҳисоби падару модар аллакай ҳаст"
-  },
   "Доступ ещё не выдавался": {
     "en": "Access not given yet",
     "tg": "Дастрасӣ ҳанӯз дода нашудааст"
@@ -11334,10 +11326,6 @@
   "Отправить SMS с логином и паролем на {0}?": {
     "en": "Send an SMS with the login and password to {0}?",
     "tg": "SMS бо логин ва рамз ба {0} фиристода шавад?"
-  },
-  "Прежний пароль перестанет работать: родителю придёт новый. Вы пароль не увидите.": {
-    "en": "The old password will stop working: the parent will receive a new one. You will not see it.",
-    "tg": "Рамзи пешина кор карданро бас мекунад: ба падару модар рамзи нав мерасад. Шумо рамзро намебинед."
   },
   "Система сама создаст пароль и отправит его на этот номер. Вы пароль не увидите, родитель сменит его при первом входе.": {
     "en": "The system will create a password and send it to this number. You will not see it; the parent will change it on first sign-in.",
@@ -11374,5 +11362,65 @@
   "Введите временный пароль из SMS или письма и придумайте новый.": {
     "en": "Enter the temporary password from the SMS or email and choose a new one.",
     "tg": "Рамзи муваққатиро аз SMS ё нома ворид кунед ва рамзи нав фикр кунед."
+  },
+  "Выдать новый пароль": {
+    "en": "Issue a new password",
+    "tg": "Додани рамзи нав"
+  },
+  "Отправить SMS с новым паролем на {0}?": {
+    "en": "Send an SMS with a new password to {0}?",
+    "tg": "SMS бо рамзи нав ба {0} фиристода шавад?"
+  },
+  "Прежний пароль перестанет работать, родитель выйдет из приложения. Новый пароль придёт по SMS, вы его не увидите.": {
+    "en": "The old password will stop working and the parent will be signed out of the app. The new password arrives by SMS; you will not see it.",
+    "tg": "Рамзи пешина кор намекунад ва падару модар аз барнома мебарояд. Рамзи нав тавассути SMS мерасад, шумо онро намебинед."
+  },
+  "Добавить ребёнка к аккаунту родителя?": {
+    "en": "Add the child to the parent's account?",
+    "tg": "Кӯдак ба ҳисоби падару модар илова карда шавад?"
+  },
+  "Аккаунт на {0} уже есть (дети: {1}). Ребёнок добавится к нему, пароль не изменится. Родителю уйдёт SMS без пароля.": {
+    "en": "An account for {0} already exists (children: {1}). The child will be added to it; the password will not change. The parent gets an SMS without a password.",
+    "tg": "Ҳисоб барои {0} аллакай ҳаст (кӯдакон: {1}). Кӯдак ба он илова мешавад, рамз тағйир намеёбад. Ба падару модар SMS бе рамз меравад."
+  },
+  "Доступ уже есть: аккаунт {0} (дети: {1})": {
+    "en": "Access already exists: account {0} (children: {1})",
+    "tg": "Дастрасӣ аллакай ҳаст: ҳисоби {0} (кӯдакон: {1})"
+  },
+  "Аккаунт родителя на этот номер уже есть: {0} (дети: {1})": {
+    "en": "A parent account for this number already exists: {0} (children: {1})",
+    "tg": "Ҳисоби падару модар барои ин рақам аллакай ҳаст: {0} (кӯдакон: {1})"
+  },
+  "ещё {0}": {
+    "en": "{0} more",
+    "tg": "боз {0}"
+  },
+  "Ребёнок добавлен к существующему аккаунту. SMS без пароля отправлено на {0}": {
+    "en": "The child was added to the existing account. An SMS without a password was sent to {0}",
+    "tg": "Кӯдак ба ҳисоби мавҷуда илова шуд. SMS бе рамз ба {0} фиристода шуд"
+  },
+  "Новый пароль отправлен по SMS на {0}": {
+    "en": "The new password was sent by SMS to {0}",
+    "tg": "Рамзи нав тавассути SMS ба {0} фиристода шуд"
+  },
+  "Чтобы выдать новый пароль, нажмите «Выдать новый пароль».": {
+    "en": "To issue a new password, press “Issue a new password”.",
+    "tg": "Барои додани рамзи нав «Додани рамзи нав»-ро пахш кунед."
+  },
+  "Аккаунт сейчас на другом номере ({0}). Новый пароль уйдёт на номер из карточки, вход будет по нему.": {
+    "en": "The account currently uses another number ({0}). The new password goes to the number on the card and sign-in will use it.",
+    "tg": "Ҳисоб ҳоло бо рақами дигар аст ({0}). Рамзи нав ба рақами корт меравад ва воридшавӣ бо он мешавад."
+  },
+  "SMS ушло, но ребёнка не удалось добавить к аккаунту родителя. Нажмите кнопку ещё раз.": {
+    "en": "The SMS was sent, but the child could not be added to the parent's account. Press the button again.",
+    "tg": "SMS фиристода шуд, аммо кӯдакро ба ҳисоби падару модар илова кардан натавонист. Тугмаро боз пахш кунед."
+  },
+  "Аккаунта с этим номером ещё нет. Нажмите «Дать доступ».": {
+    "en": "There is no account for this number yet. Press “Give access”.",
+    "tg": "Барои ин рақам ҳисоб ҳанӯз нест. «Додани дастрасӣ»-ро пахш кунед."
+  },
+  "Этот ребёнок ещё не добавлен к аккаунту родителя. Нажмите «Дать доступ».": {
+    "en": "This child has not been added to the parent account yet. Press “Give access”.",
+    "tg": "Ин кӯдак ҳанӯз ба ҳисоби падару модар илова нашудааст. «Додани дастрасӣ»-ро пахш кунед."
   }
 }

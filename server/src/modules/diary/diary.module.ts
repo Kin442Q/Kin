@@ -29,6 +29,7 @@ import { RolesGuard } from '../../common/guards/roles.guard'
 import { CurrentUser } from '../../common/decorators/current-user.decorator'
 import type { AuthUser } from '../../common/types/jwt-payload'
 import { Feature } from '../../common/decorators/feature.decorator'
+import { kidsOfParent } from '../../common/parent-kids'
 import { ClassAccessModule } from '../class-access/class-access.module'
 import { ClassAccessService } from '../class-access/class-access.service'
 
@@ -106,10 +107,7 @@ export class DiaryService {
     const s = await this.prisma.student.findFirst({
       where: {
         id: studentId,
-        OR: [
-          { id: user.childId ?? '__none__' },
-          { parents: { some: { id: user.sub } } },
-        ],
+        OR: kidsOfParent(user),
       },
     })
     if (!s) throw new ForbiddenException('Нет доступа к этому ребёнку')

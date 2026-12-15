@@ -28,6 +28,7 @@ import { RolesGuard } from '../../common/guards/roles.guard'
 import { CurrentUser } from '../../common/decorators/current-user.decorator'
 import type { AuthUser } from '../../common/types/jwt-payload'
 import { Feature } from '../../common/decorators/feature.decorator'
+import { kidsOfParent } from '../../common/parent-kids'
 
 type Scope = 'GENERAL' | 'ADMIN'
 
@@ -151,12 +152,7 @@ export class ChatService {
       throw new ForbiddenException('Только для родителя')
     }
     const kid = await this.prisma.student.findFirst({
-      where: {
-        OR: [
-          { id: user.childId ?? '__none__' },
-          { parents: { some: { id: user.sub } } },
-        ],
-      },
+      where: { OR: kidsOfParent(user) },
       orderBy: [{ status: 'asc' }, { createdAt: 'desc' }],
       select: {
         id: true,
@@ -437,7 +433,7 @@ export class ChatService {
         groupId: true,
         kindergartenId: true,
         parents: { select: { id: true } },
-        // через childId-legacy
+        extraParents: { select: { id: true } },
       },
     })
     if (!student) throw new NotFoundException('Ученик не найден')
@@ -445,13 +441,13 @@ export class ChatService {
       throw new ForbiddenException('Ученик из другого учреждения')
     }
 
-    // Все привязанные родители (M:N) + legacy childId
+    // Все родительские аккаунты ребёнка: он основной (childId) или дополнительный (extraKids) у них
     const legacy = await this.prisma.user.findMany({
       where: { role: 'PARENT', childId: studentId },
       select: { id: true },
     })
     const parentIds = Array.from(
-      new Set([...student.parents.map((p) => p.id), ...legacy.map((l) => l.id)]),
+      new Set([...student.parents, ...student.extraParents, ...legacy].map((p) => p.id)),
     )
     if (parentIds.length === 0) {
       throw new BadRequestException('У ученика нет родительских аккаунтов')
@@ -493,6 +489,7 @@ export class ChatService {
         groupId: true,
         kindergartenId: true,
         parents: { where: { isActive: true }, select: { id: true } },
+        extraParents: { where: { isActive: true }, select: { id: true } },
       },
     })
     if (!student) throw new NotFoundException('Ученик не найден')
@@ -502,7 +499,7 @@ export class ChatService {
       select: { id: true },
     })
     const parentIds = Array.from(
-      new Set([...student.parents.map((p) => p.id), ...legacy.map((l) => l.id)]),
+      new Set([...student.parents, ...student.extraParents, ...legacy].map((p) => p.id)),
     )
 
     const asTeacher = user.role === 'TEACHER'
@@ -588,7 +585,7 @@ export class ChatService {
         select: { phone: true, childId: true },
       }),
       this.prisma.student.findMany({
-        where: { parents: { some: { id: parentId } } },
+        where: { OR: [{ parents: { some: { id: parentId } } }, { extraParents: { some: { id: parentId } } }] },
         select: { motherPhone: true, fatherPhone: true },
       }),
     ])

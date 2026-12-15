@@ -116,6 +116,7 @@ export class AttendanceNoticeProcessor extends WorkerHost {
         motherPhone: true,
         fatherPhone: true,
         parents: { where: { isActive: true }, select: { phone: true } },
+        extraParents: { where: { isActive: true }, select: { phone: true } },
       },
     })
     if (!student || student.status !== 'ACTIVE') return 'skipped'
@@ -128,7 +129,7 @@ export class AttendanceNoticeProcessor extends WorkerHost {
     const phones = [
       student.motherPhone,
       student.fatherPhone,
-      ...student.parents.map((p) => p.phone),
+      ...[...student.parents, ...student.extraParents].map((p) => p.phone),
     ].filter((p): p is string => !!p)
     await this.sms.send(phones, text).catch((e) =>
       this.logger.warn(`SMS об отсутствии не отправлено: ${(e as Error).message}`),

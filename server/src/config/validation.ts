@@ -35,6 +35,8 @@ export const envValidationSchema = Joi.object({
   SMS_PROVIDER: Joi.string().optional().allow(''),
   SMS_API_KEY: Joi.string().optional().allow(''),
   SMS_SENDER: Joi.string().optional().allow(''),
+  /** Число (id имени отправителя у ROW SMS). Строкой: опечатка не должна ронять весь сервер при запуске — SMS просто не подключатся. */
+  SMS_ALIAS_ID: Joi.string().optional().allow(''),
   /** Только для разработки (SMS_PROVIDER=capture): файл, куда пишутся SMS вместо отправки. */
   SMS_CAPTURE_FILE: Joi.string().optional().allow(''),
 

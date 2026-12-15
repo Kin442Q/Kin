@@ -391,9 +391,12 @@ model User {
   /// Для VIEWER — охват (какие школы он видит).
   viewerScope   ViewerScope?
 
-  /// Для PARENT — id ребёнка.
+  /// Для PARENT — id основного ребёнка.
   childId       String?
   child         Student? @relation(fields: [childId], references: [id])
+  /// Для PARENT — остальные дети (второй, третий…). Один аккаунт на номер телефона держит всех детей этого
+  /// номера: первый — в childId, остальные здесь. Основного ребёнка в этой связи нет.
+  extraKids     Student[] @relation("ParentExtraKids")
 
   /// Для STUDENT — ученик, чей это аккаунт (один аккаунт на ученика).
   studentId     String?  @unique
@@ -679,7 +682,10 @@ model Student {
 
   attendance    Attendance[]
   payments      Payment[]
-  parents       User[]        // PARENT-аккаунты, привязанные к ребёнку
+  /// Родительские аккаунты, у которых это основной ребёнок (обратная сторона User.childId; НЕ many-to-many).
+  parents       User[]
+  /// Родительские аккаунты, у которых это второй, третий… ребёнок (см. User.extraKids).
+  extraParents  User[]        @relation("ParentExtraKids")
   /// Собственный вход ученика (роль STUDENT). Не больше одного.
   account       User?         @relation("StudentAccount")
   kidNotes      KidNote[]

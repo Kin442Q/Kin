@@ -39,6 +39,16 @@ function normalizeStudent<T extends Record<string, unknown> | null>(s: T): T {
   return { ...s, monthlyFee: decimalToNumber(s.monthlyFee) } as T
 }
 
+/** Что показываем о родительском аккаунте в карточке ученика. */
+const PARENT_VIEW = {
+  id: true,
+  fullName: true,
+  email: true,
+  phone: true,
+  isActive: true,
+  lastLoginAt: true,
+} as const
+
 /** Какие поля аккаунта ученика нужны для выдачи ссылок. */
 const ACCOUNT_SELECT = {
   id: true,
@@ -427,21 +437,14 @@ export class StudentsService {
     const s = await this.prisma.student.findUnique({
       where: { id: studentId },
       include: {
-        parents: {
-          select: {
-            id: true,
-            fullName: true,
-            email: true,
-            phone: true,
-            isActive: true,
-            lastLoginAt: true,
-          },
-        },
+        parents: { select: PARENT_VIEW },
+        // родители, у которых это второй, третий… ребёнок (один аккаунт на номер держит всех детей номера)
+        extraParents: { select: PARENT_VIEW },
       },
     })
     if (!s) throw new NotFoundException('Ученик не найден')
     await this.assertCanAccess(user, s.groupId, s.kindergartenId)
-    return s.parents
+    return [...s.parents, ...s.extraParents]
   }
 
   async addParent(
@@ -483,9 +486,14 @@ export class StudentsService {
       ) {
         throw new ForbiddenException('Родитель из другого учреждения')
       }
+      // У родителя уже есть другой основной ребёнок — этот добавляется как дополнительный. Иначе привязка через
+      // parents переписала бы childId, и родитель потерял бы первого ребёнка.
+      const hasOtherPrimary = !!existing.childId && existing.childId !== studentId
       await this.prisma.student.update({
         where: { id: studentId },
-        data: { parents: { connect: { id: existing.id } } },
+        data: hasOtherPrimary
+          ? { extraParents: { connect: { id: existing.id } } }
+          : { parents: { connect: { id: existing.id } } },
       })
       return this.serializeParent(existing)
     }
@@ -540,7 +548,7 @@ export class StudentsService {
 
     await this.prisma.student.update({
       where: { id: studentId },
-      data: { parents: { disconnect: { id: parentId } } },
+      data: { parents: { disconnect: { id: parentId } }, extraParents: { disconnect: { id: parentId } } },
     })
 
     // Если у родителя был только этот ребёнок в childId — сбросим

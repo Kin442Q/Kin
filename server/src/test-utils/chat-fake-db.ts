@@ -33,7 +33,10 @@ export interface FakeStudent {
   id: string
   groupId: string | null
   kindergartenId: string | null
+  /** Родители, у которых это основной ребёнок (User.childId). */
   parentIds: string[]
+  /** Родители, у которых это второй, третий… ребёнок (User.extraKids). */
+  extraParentIds?: string[]
 }
 
 export interface FakeConv {
@@ -116,6 +119,9 @@ export function createFakeChatDb(seed: FakeSeed) {
       }
       if (k === 'parents') {
         return (row.parentIds ?? []).some((id: string) => match({ id }, v.some))
+      }
+      if (k === 'extraParents') {
+        return (row.extraParentIds ?? []).some((id: string) => match({ id }, v.some))
       }
       const val = row[k] ?? null
       if (v && typeof v === 'object' && !(v instanceof Date)) {
@@ -245,11 +251,11 @@ export function createFakeChatDb(seed: FakeSeed) {
         const s = students.find((x) => x.id === opts.where.id)
         if (!s) return null
         const activeOnly = !!opts.select?.parents?.where?.isActive
+        const alive = (id: string) => !activeOnly || userById(id)?.isActive !== false
         return {
           ...s,
-          parents: s.parentIds
-            .filter((id) => !activeOnly || userById(id)?.isActive !== false)
-            .map((id) => ({ id })),
+          parents: s.parentIds.filter(alive).map((id) => ({ id })),
+          extraParents: (s.extraParentIds ?? []).filter(alive).map((id) => ({ id })),
         }
       },
       findMany: async () => [] as Any[], // телефоны детей для Telegram — в этих тестах не нужны

@@ -8,12 +8,11 @@ export type { SmsDelivery, SmsProvider } from './sms-provider'
 /**
  * SMS родителям.
  *
- * Провайдер задаётся переменными окружения (`SMS_PROVIDER`, `SMS_API_KEY`, `SMS_SENDER`); по умолчанию их нет,
- * и SMS не отправляются: у платформы пока нет договора с SMS-оператором Таджикистана. Когда владелец выберет
- * провайдера, достаточно добавить адаптер в `sms-provider.ts`: вызывающий код менять не придётся.
+ * Провайдер задаётся переменными окружения (`SMS_PROVIDER`, `SMS_API_KEY`, `SMS_SENDER`, для ROW SMS ещё
+ * `SMS_ALIAS_ID`); по умолчанию их нет, и SMS не отправляются. Адаптеры лежат в `sms-provider.ts` (сейчас `rowsms`
+ * и для разработки `capture`): другой оператор — ещё один адаптер, вызывающий код менять не придётся.
  *
- * Что понадобится от владельца: провайдер с API для Таджикистана, договор, одобренное имя отправителя
- * и ключ API (кладутся в переменные окружения сервера, не в код).
+ * Ключ API (токен) и имя отправителя кладутся в переменные окружения сервера, не в код.
  */
 @Injectable()
 export class SmsService {
@@ -25,6 +24,7 @@ export class SmsService {
       provider?: string
       apiKey?: string
       sender?: string
+      aliasId?: number
       captureFile?: string
       production?: boolean
     }>('sms')
@@ -33,6 +33,7 @@ export class SmsService {
           provider: cfg.provider,
           apiKey: cfg.apiKey,
           sender: cfg.sender,
+          aliasId: cfg.aliasId,
           captureFile: cfg.captureFile,
           production: !!cfg.production,
         })
@@ -55,7 +56,12 @@ export class SmsService {
     if (!this.provider) return { sent: false, reason: 'NOT_CONFIGURED' }
     try {
       const result = await this.provider.send(phone, text)
-      if (!result.sent) this.logger.warn(`SMS не отправлено (${this.provider.name}): ${result.reason}`)
+      if (!result.sent) {
+        // Причину оператора (например, «недостаточно баланса») пишем, чтобы владелец увидел её в журнале сервера;
+        // номера в ней, если оператор их повторил, прячем: ни номер, ни текст SMS в журнал не попадают.
+        const why = result.detail ? ` — ${result.detail.replace(/\d{6,}/g, '***')}` : ''
+        this.logger.warn(`SMS не отправлено (${this.provider.name}): ${result.reason}${why}`)
+      }
       return result
     } catch (e) {
       this.logger.warn(`SMS не отправлено (${this.provider.name}): ${e instanceof Error ? e.name : 'ошибка'}`)

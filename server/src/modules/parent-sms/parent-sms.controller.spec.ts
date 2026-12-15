@@ -12,7 +12,8 @@ import { ParentSmsService } from './parent-sms.service'
 describe('ParentSmsController (HTTP)', () => {
   let app: INestApplication
   const service = {
-    give: jest.fn().mockResolvedValue({ sent: true, relation: 'MOTHER', phone: '+992921234567', at: 'now', created: true }),
+    give: jest.fn().mockResolvedValue({ sent: true, outcome: 'CREATED', relation: 'MOTHER', phone: '+992921234567', at: 'now' }),
+    newPassword: jest.fn().mockResolvedValue({ sent: true, outcome: 'PASSWORD_RESET', relation: 'MOTHER', phone: '+992921234567', at: 'now' }),
     status: jest.fn().mockResolvedValue({ studentId: 's1', configured: true, items: [] }),
   }
 
@@ -67,6 +68,33 @@ describe('ParentSmsController (HTTP)', () => {
     // пароль не задаёт никто
     expect((await post('ADMIN', { relation: 'MOTHER', password: 'abcdefgh' })).status).toBe(400)
     expect(service.give).toHaveBeenCalledTimes(1)
+  })
+
+  describe('«Выдать новый пароль» — отдельный маршрут', () => {
+    const reset = (role: string | null, body: object) => {
+      const r = request(app.getHttpServer()).post('/students/s1/parent-access/new-password')
+      return (role ? r.set('x-role', role) : r).send(body)
+    }
+
+    it.each(['ADMIN', 'SUPER_ADMIN', 'TEACHER'])('%s может нажать, и вызывается именно смена пароля, а не «Дать доступ»', async (role) => {
+      const res = await reset(role, { relation: 'FATHER' })
+      expect(res.status).toBe(200)
+      expect(service.newPassword).toHaveBeenCalledWith(expect.objectContaining({ role }), 's1', 'FATHER')
+      expect(service.give).not.toHaveBeenCalled()
+    })
+
+    it.each(['PARENT', 'STUDENT', 'VIEWER'])('%s — 403, пароль не меняется', async (role) => {
+      expect((await reset(role, { relation: 'MOTHER' })).status).toBe(403)
+      expect(service.newPassword).not.toHaveBeenCalled()
+    })
+
+    it('без входа — 403; номер и пароль в запросе не принимаются', async () => {
+      expect((await reset(null, { relation: 'MOTHER' })).status).toBe(403)
+      expect((await reset('ADMIN', { relation: 'GRANDMA' })).status).toBe(400)
+      expect((await reset('ADMIN', { relation: 'MOTHER', password: 'abcdefgh' })).status).toBe(400)
+      expect((await reset('ADMIN', { relation: 'MOTHER', phone: '+992900000000' })).status).toBe(400)
+      expect(service.newPassword).not.toHaveBeenCalled()
+    })
   })
 
   it('состояние читается тем же кругом лиц', async () => {

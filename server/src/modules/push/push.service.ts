@@ -121,12 +121,15 @@ export class PushService {
     groupId: string,
     payload: Omit<PushPayload, 'to'>,
   ): Promise<void> {
-    // Парент-аккаунты, у которых childId — ребёнок этой группы, или
-    // которые M:N привязаны как parents к ребёнку этой группы.
+    // Парент-аккаунты, у которых ребёнок этой группы основной (childId) или дополнительный (extraKids).
     const students = await this.prisma.student.findMany({
       where: { groupId, status: 'ACTIVE' },
       select: {
         parents: {
+          where: { isActive: true },
+          select: { id: true, expoPushToken: true },
+        },
+        extraParents: {
           where: { isActive: true },
           select: { id: true, expoPushToken: true },
         },
@@ -138,7 +141,7 @@ export class PushService {
       select: { id: true, expoPushToken: true },
     })
     await this.deliver(
-      [...students.flatMap((s) => s.parents), ...legacyParents],
+      [...students.flatMap((s) => [...s.parents, ...s.extraParents]), ...legacyParents],
       payload,
     )
   }
@@ -155,13 +158,17 @@ export class PushService {
           where: { isActive: true },
           select: { id: true, expoPushToken: true },
         },
+        extraParents: {
+          where: { isActive: true },
+          select: { id: true, expoPushToken: true },
+        },
       },
     })
     const legacy = await this.prisma.user.findMany({
       where: { role: 'PARENT', isActive: true, childId: studentId },
       select: { id: true, expoPushToken: true },
     })
-    await this.deliver([...(student?.parents ?? []), ...legacy], payload)
+    await this.deliver([...(student?.parents ?? []), ...(student?.extraParents ?? []), ...legacy], payload)
   }
 
   /**

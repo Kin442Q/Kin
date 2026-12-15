@@ -23,15 +23,19 @@ export function latinName(name: string, max = 16): string {
   return cut ? cut[0].toUpperCase() + cut.slice(1) : ''
 }
 
+/** «Maktabi man. Login: +992921234567 Parol: k7m2p9qx. Posle vhoda smenite parol.» */
+export function parentAccessSms(p: { phone: string; password: string }): string {
+  return `Maktabi man. Login: ${p.phone} Parol: ${p.password}. Posle vhoda smenite parol.`
+}
+
 /**
- * «Maktabi man. Login: +992921234567 Parol: k7m2p9qx. Posle vhoda smenite parol.»
- * `childName` добавляем, только когда на этот номер заведено несколько детей: по имени родитель
- * отличает пароли друг от друга.
+ * Ребёнка добавили к уже существующему аккаунту родителя: пароль НЕ меняется и в SMS его нет.
+ * «Maktabi man. Dobavlen rebenok: Ali. Login: +992921234567. Parol ne izmenilsya.»
  */
-export function parentAccessSms(p: { phone: string; password: string; childName?: string }): string {
+export function parentChildAddedSms(p: { phone: string; childName?: string }): string {
   const who = p.childName ? latinName(p.childName) : ''
-  const head = who ? `Maktabi man, ${who}.` : 'Maktabi man.'
-  return `${head} Login: ${p.phone} Parol: ${p.password}. Posle vhoda smenite parol.`
+  const kid = who ? `Dobavlen rebenok: ${who}.` : 'Dobavlen rebenok.'
+  return `Maktabi man. ${kid} Login: ${p.phone}. Parol ne izmenilsya.`
 }
 
 /** Вмещается ли текст в одно SMS (латиница, 7 бит). */

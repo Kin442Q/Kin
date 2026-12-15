@@ -13,7 +13,7 @@ vi.mock('../api/schoolApi', () => ({
   studentAccountApi: { get: vi.fn(), issue: vi.fn(), classLinks: vi.fn() },
 }))
 vi.mock('../api/accessApi', () => ({ accessApi: {} }))
-vi.mock('../api/parentAccessApi', () => ({ parentAccessApi: { status: vi.fn(), give: vi.fn() } }))
+vi.mock('../api/parentAccessApi', () => ({ parentAccessApi: { status: vi.fn(), give: vi.fn(), newPassword: vi.fn() } }))
 
 import { App as AntdApp } from 'antd'
 import ChildrenPage from './ChildrenPage'
@@ -57,7 +57,7 @@ describe('Ученики: «Дать доступ» в карточке учен
       studentId, configured: false,
       items: (['MOTHER', 'FATHER'] as const).map((relation) => ({
         relation, name: null, phone: relation === 'MOTHER' ? '+992921234567' : '+992937654321', rawPhone: null,
-        hasAccount: false, loggedIn: false, last: null, retryAfter: 0, dailyLimitReached: false,
+        hasAccount: false, linked: false, account: null, loggedIn: false, last: null, retryAfter: 0, dailyLimitReached: false,
       })),
     }))
   })
