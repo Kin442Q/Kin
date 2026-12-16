@@ -402,6 +402,7 @@ export default function TeacherGradesScreen() {
   const saveFromModal = async (mark: NewMark) => {
     if (!editingStudent || !activeSubjectId || !ready) return
     if (scheduleLoading || dayStatus(date, rules) !== 'ok') return
+    if (hasGradeOn(editingStudent.id, date)) return
     setSaving(true)
     try {
       await schoolApi.createGrade({
@@ -439,6 +440,7 @@ export default function TeacherGradesScreen() {
   const padSave = async (value: number) => {
     if (!selectedId || !activeSubjectId || !ready) return
     if (scheduleLoading || dayStatus(today, rules) !== 'ok') return
+    if (hasGradeOn(selectedId, today)) return
     setSaving(true)
     try {
       await schoolApi.createGrade({
@@ -574,6 +576,10 @@ export default function TeacherGradesScreen() {
     editingStudent && hasGradeOn(editingStudent.id, date)
       ? uiText("За этот день уже есть оценка, поэтому «не был» поставить нельзя.")
       : null
+  // Одна оценка в день: вторую за тот же день не ставим — сначала удаляют прежнюю (сервер тоже не примет).
+  const padGraded = !!selectedId && hasGradeOn(selectedId, today)
+  const modalGraded = !!editingStudent && hasGradeOn(editingStudent.id, date)
+  const alreadyGraded = uiText("За этот день уже есть оценка. Чтобы исправить, удалите её и поставьте новую.")
 
   // Дни без урока: клавиатура «за сегодня» и окно оценки молчат, пока не выбран день урока
   const todayState = dayStatus(today, rules)
@@ -584,6 +590,7 @@ export default function TeacherGradesScreen() {
         ? uiText("Сегодня каникулы. Выберите дату урока ниже.")
         : uiText("Сегодня по расписанию нет урока по этому предмету. Выберите дату урока ниже.")
   const padOff = saving || scheduleLoading || !!padStatus || !!todayBlock
+  const keysOff = padOff || padGraded
   const dateState = dayStatus(date, rules)
   const dateBlock =
     scheduleLoading || dateState === 'ok'
@@ -916,6 +923,7 @@ export default function TeacherGradesScreen() {
             </Pressable>
           </View>
           {todayBlock ? <Text style={styles.keypadBlock}>{todayBlock}</Text> : null}
+          {!todayBlock && padGraded ? <Text style={styles.keypadBlock}>{alreadyGraded}</Text> : null}
           <View style={styles.keys}>
             {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((v) => {
               // Кнопки от 1 до 10, поэтому шкалу задаём сами: иначе 4 и 5 красились как отличные из пяти
@@ -923,13 +931,13 @@ export default function TeacherGradesScreen() {
               return (
                 <Pressable
                   key={v}
-                  disabled={padOff}
+                  disabled={keysOff}
                   onPress={() => padSave(v)}
                   accessibilityRole="button"
                   accessibilityLabel={uiText("Оценка {0}", v)}
                   style={({ pressed }) => [
                     styles.key,
-                    { backgroundColor: tone.bg, opacity: padOff ? 0.5 : 1 },
+                    { backgroundColor: tone.bg, opacity: keysOff ? 0.5 : 1 },
                     pressed && { transform: [{ scale: 0.95 }] },
                   ]}
                 >
@@ -1097,24 +1105,28 @@ export default function TeacherGradesScreen() {
         )}
 
         {/* Большие кнопки оценок: обычная сохраняется сразу, изложение — кнопкой ниже */}
-        {essay && first !== null && second !== null ? (
+        {essay && first !== null && second !== null && !modalGraded ? (
           <Text style={styles.essayFormula}>{essayFormula(first, second)}</Text>
         ) : (
           <Text style={styles.gradePadLabel}>
-            {essay ? uiText("Нажмите две оценки: за изложение выйдет их среднее.") : uiText("Нажмите оценку — она сразу сохранится")}
+            {modalGraded
+              ? alreadyGraded
+              : essay
+                ? uiText("Нажмите две оценки: за изложение выйдет их среднее.")
+                : uiText("Нажмите оценку — она сразу сохранится")}
           </Text>
         )}
         <View style={styles.gradePad}>
           {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((v) => (
             <Pressable
               key={v}
-              disabled={saving || dateOff || !!modalStatus}
+              disabled={saving || dateOff || !!modalStatus || modalGraded}
               onPress={() => pressKey(v)}
               style={({ pressed }) => [
                 styles.gradeKey,
                 {
                   backgroundColor: gradeFill(v),
-                  opacity: saving || dateOff || modalStatus ? 0.5 : pressed ? 0.8 : 1,
+                  opacity: saving || dateOff || modalStatus || modalGraded ? 0.5 : pressed ? 0.8 : 1,
                 },
                 pressed && { transform: [{ scale: 0.95 }] },
               ]}
@@ -1127,7 +1139,7 @@ export default function TeacherGradesScreen() {
         {essay && first !== null && second !== null && (
           <Btn
             block
-            disabled={saving || dateOff || !!modalStatus}
+            disabled={saving || dateOff || !!modalStatus || modalGraded}
             onPress={() => void saveFromModal({ essayParts: [first, second] })}
           >
             {uiText("Поставить {0}", formatGrade(essayValue(first, second)))}

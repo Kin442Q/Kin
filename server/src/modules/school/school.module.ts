@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   Body,
+  ConflictException,
   Controller,
   Delete,
   ForbiddenException,
@@ -322,19 +323,33 @@ export class SchoolService {
     const value = parts ? (parts[0] + parts[1]) / 2 : (dto.value as number)
     if (value < 1) throw new BadRequestException('Оценка должна быть >= 1')
 
-    const grade = await this.prisma.grade.create({
-      data: {
-        studentId: dto.studentId,
-        subjectId: dto.subjectId,
-        value,
-        ...(parts ? { type: 'OTHER' as const, essayParts: parts } : { type: dto.type ?? 'CLASSWORK' }),
-        date: new Date(dto.date),
-        comment: dto.comment,
-        authorId: user.sub,
-      },
-      include: {
-        subject: { select: { id: true, name: true, color: true } },
-      },
+    // Одна оценка в день: у ученика по предмету за день только одна (любого вида). Старые двойные не трогаем.
+    // День — как его хранит колонка date. Замок на «ученик + предмет + день»: двойное нажатие не создаст две.
+    const day = new Date(new Date(dto.date).toISOString().slice(0, 10))
+    const key = `grade:${dto.studentId}:${dto.subjectId}:${day.toISOString().slice(0, 10)}`
+    const grade = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT 1 AS locked FROM (SELECT pg_advisory_xact_lock(hashtext(${key}))) AS l`
+      const existing = await tx.grade.findFirst({
+        where: { studentId: dto.studentId, subjectId: dto.subjectId, date: day },
+        select: { id: true },
+      })
+      if (existing) {
+        throw new ConflictException('За этот день уже есть оценка. Чтобы исправить, удалите её и поставьте новую.')
+      }
+      return tx.grade.create({
+        data: {
+          studentId: dto.studentId,
+          subjectId: dto.subjectId,
+          value,
+          ...(parts ? { type: 'OTHER' as const, essayParts: parts } : { type: dto.type ?? 'CLASSWORK' }),
+          date: day,
+          comment: dto.comment,
+          authorId: user.sub,
+        },
+        include: {
+          subject: { select: { id: true, name: true, color: true } },
+        },
+      })
     })
 
     this.push

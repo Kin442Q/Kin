@@ -238,15 +238,19 @@ describe('Журнал оценок: «не был»', { timeout: 30_000 }, () =
 
   it('если за день уже есть оценка, «не был» поставить нельзя', async () => {
     const { container } = await openJournal()
-    // «+» у ученика c1 в день, где у него стоит оценка: окно открывается из соседней клетки и дата та же
     fireEvent.click(cell(container, 0, PAST))
     await waitFor(() => expect(lessonButton()).toBeEnabled())
-    fireEvent.click(within(dialog()).getByRole('button', { name: /Отмена/ }))
 
-    fireEvent.click(cell(container, 0, GRADED))
+    // клетка с оценкой окно не открывает, поэтому меняем дату прямо в окне на день, где у c1 оценка уже есть
+    const date = dialog().querySelector('.ant-picker input') as HTMLInputElement
+    fireEvent.mouseDown(date)
+    fireEvent.focus(date)
+    fireEvent.change(date, { target: { value: GRADED.split('-').reverse().join('.') } })
+    fireEvent.keyDown(date, { key: 'Enter', keyCode: 13 })
+
     await waitFor(() => expect(lessonButton()).toBeDisabled())
     expect(dayButton()).toBeDisabled()
-    expect(within(dialog()).getByText(/уже есть оценка/)).toBeInTheDocument()
+    expect(within(dialog()).getByText(/поэтому «не был» поставить нельзя/)).toBeInTheDocument()
   })
 
   it.each<Role>(['ADMIN', 'SUPER_ADMIN'])('%s только смотрит: «н» видна, но не нажимается', async (role) => {

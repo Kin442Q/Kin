@@ -621,6 +621,9 @@ export default function GradesPage() {
 
   // Почему «не был» на выбранную в окне дату поставить нельзя (null — можно).
   const modalDay = modalDate ? modalDate.format('YYYY-MM-DD') : null
+  // Одна оценка в день: на выбранную дату уже стоит — вторую не ставим (сервер тоже не примет).
+  const alreadyGraded = uiText("За этот день уже есть оценка. Чтобы исправить, удалите её и поставьте новую.")
+  const modalGraded = !!editing && !!modalDay && !!gradesByStudentDate[editing.studentId]?.[modalDay]?.length
   const absentBlockReason =
     !editing || !modalDate || !modalDay
       ? null
@@ -1143,6 +1146,10 @@ export default function GradesPage() {
                                           }
                                           return
                                         }
+                                        if (cell.length > 0) {
+                                          if (canGrade) message.info(alreadyGraded)
+                                          return
+                                        }
                                         openAdd(c.id, fullName, d)
                                       }}
                                     >
@@ -1254,6 +1261,7 @@ export default function GradesPage() {
         okText={uiText("Поставить")}
         cancelText={uiText("Отмена")}
         confirmLoading={saving}
+        okButtonProps={{ disabled: modalGraded }}
         destroyOnClose
         footer={(_, { OkBtn, CancelBtn }) => (
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'flex-end' }}>
@@ -1284,6 +1292,7 @@ export default function GradesPage() {
           </div>
         )}
       >
+        {modalGraded && <Alert type="warning" showIcon message={alreadyGraded} style={{ marginBottom: 12 }} />}
         <Form layout="vertical" form={form}>
           <Row gutter={12}>
             {essay ? (
