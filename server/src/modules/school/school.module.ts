@@ -129,15 +129,76 @@ export class SchoolService {
 
   // ─── Subjects ───────────────────────────────────────────────────────
 
-  async listSubjects(user: AuthUser) {
-    return this.prisma.subject.findMany({
-      where: {
-        ...this.tenantFilter(user),
-        // Учитель видит только свои предметы, а не все предметы школы
-        ...(user.role === 'TEACHER' ? { teachers: { some: { id: user.sub } } } : {}),
-      },
-      orderBy: { name: 'asc' },
+  /**
+   * Предметы школы. С groupId — только те, что идут у этого класса (журнал: «класс → предмет»).
+   * Учитель в любом случае видит лишь выданные ему предметы, а класс — только свой.
+   */
+  async listSubjects(user: AuthUser, groupId?: string) {
+    const where: Record<string, unknown> = {
+      ...this.tenantFilter(user),
+      // Учитель видит только свои предметы, а не все предметы школы
+      ...(user.role === 'TEACHER' ? { teachers: { some: { id: user.sub } } } : {}),
+    }
+    if (groupId !== undefined && typeof groupId !== 'string') {
+      throw new BadRequestException('Некорректный класс')
+    }
+    if (groupId) {
+      await this.assertGroupForSubjects(user, groupId)
+      const ids = await this.classSubjectIds(user, groupId)
+      if (ids.length === 0) return []
+      where.id = { in: ids }
+    }
+    return this.prisma.subject.findMany({ where, orderBy: { name: 'asc' } })
+  }
+
+  /** Класс из своей школы; учитель — только свой класс. Чужой класс закрыт и здесь, а не только в списке на сайте. */
+  private async assertGroupForSubjects(user: AuthUser, groupId: string) {
+    const group = await this.prisma.group.findUnique({
+      where: { id: groupId },
+      select: { id: true, kindergartenId: true },
     })
+    if (!group) throw new NotFoundException('Класс не найден')
+    if (user.kindergartenId && group.kindergartenId !== user.kindergartenId) {
+      throw new ForbiddenException('Класс из другой школы')
+    }
+    if (user.role === 'TEACHER' && !(await this.teacherGroupIds(user)).includes(groupId)) {
+      throw new ForbiddenException('Это не ваш класс')
+    }
+  }
+
+  /**
+   * Какие предметы идут у класса. Единого учебного плана в системе нет, поэтому берём то, что
+   * уже известно о классе: уроки в расписании, заданные ДЗ и выставленные оценки (обычные и
+   * итоговые за четверть) — по ним старые оценки не пропадают из журнала.
+   * Если об этом классе ничего нет (новый класс, расписание ещё не заполнено), берём предметы
+   * учителей, которым открыт этот класс: иначе в таком классе нельзя поставить ни одной оценки.
+   */
+  private async classSubjectIds(user: AuthUser, groupId: string): Promise<string[]> {
+    const [lessons, homework, grades, termGrades] = await Promise.all([
+      this.prisma.scheduleItem.groupBy({
+        by: ['subjectId'],
+        where: { groupId, subjectId: { not: null } },
+      }),
+      this.prisma.homework.groupBy({ by: ['subjectId'], where: { groupId } }),
+      this.prisma.grade.groupBy({ by: ['subjectId'], where: { student: { groupId } } }),
+      this.prisma.termGrade.groupBy({ by: ['subjectId'], where: { student: { groupId } } }),
+    ])
+    const ids = new Set<string>()
+    for (const row of [...lessons, ...homework, ...grades, ...termGrades]) {
+      if (row.subjectId) ids.add(row.subjectId)
+    }
+    if (ids.size === 0) {
+      const teachers = await this.prisma.user.findMany({
+        where: {
+          ...this.tenantFilter(user),
+          role: 'TEACHER',
+          OR: [{ groupId }, { teachingGroups: { some: { id: groupId } } }],
+        },
+        select: { teachingSubjects: { select: { id: true } } },
+      })
+      for (const t of teachers) for (const s of t.teachingSubjects) ids.add(s.id)
+    }
+    return [...ids]
   }
 
   async createSubject(user: AuthUser, dto: CreateSubjectDto) {
@@ -647,8 +708,9 @@ class SubjectsController {
   constructor(private readonly service: SchoolService) {}
 
   @Get()
-  list(@CurrentUser() user: AuthUser) {
-    return this.service.listSubjects(user)
+  @ApiQuery({ name: 'groupId', required: false, description: 'Только предметы, которые идут у этого класса' })
+  list(@CurrentUser() user: AuthUser, @Query('groupId') groupId?: string) {
+    return this.service.listSubjects(user, groupId)
   }
 
   @Post()

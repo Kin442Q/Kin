@@ -11682,5 +11682,21 @@
   "Аккаунт на {0} уже есть (дети: {1}). Ребёнок добавится к нему, а родителю уйдёт SMS с логином и новым паролем. Прежний пароль перестанет работать. Вы пароль не увидите.": {
     "en": "An account for {0} already exists (children: {1}). The child will be added to it and the parent will get an SMS with the login and a new password. The old password will stop working. You will not see the password.",
     "tg": "Ҳисоб барои {0} аллакай ҳаст (кӯдакон: {1}). Кӯдак ба он илова мешавад ва ба падару модар SMS бо логин ва рамзи нав меравад. Рамзи пешина кор намекунад. Шумо рамзро намебинед."
+  },
+  "Сначала выберите класс": {
+    "en": "Select a class first",
+    "tg": "Аввал синфро интихоб кунед"
+  },
+  "В этом классе нет предметов": {
+    "en": "No subjects in this class",
+    "tg": "Дар ин синф фанҳо нест"
+  },
+  "В этом классе нет ваших предметов. Если предмет должен быть здесь, попросите директора добавить урок в расписание класса.": {
+    "en": "None of your subjects are taught in this class. If a subject should be here, ask the principal to add a lesson to the class timetable.",
+    "tg": "Дар ин синф фанҳои шумо нест. Агар фан бояд дар ин ҷо бошад, аз директор хоҳиш кунед, ки дарсро ба ҷадвали дарсҳои синф илова кунад."
+  },
+  "У этого класса пока нет предметов. Добавьте уроки в расписание класса — предметы появятся здесь.": {
+    "en": "This class has no subjects yet. Add lessons to the class timetable and the subjects will appear here.",
+    "tg": "Ин синф ҳоло фан надорад. Дарсҳоро ба ҷадвали дарсҳои синф илова кунед — фанҳо дар ин ҷо пайдо мешаванд."
   }
 }

@@ -132,6 +132,13 @@ export default function GradesPage() {
   const noSubjects = isTeacher && subjectsLoaded && subjects.length === 0
   const [activeSubjectId, setActiveSubjectId] = useState<string | null>(null)
   const [activeGroupId, setActiveGroupId] = useState<string | null>(null)
+  // Предметы выбранного класса: в списке «Предмет» только то, что в этом классе идёт.
+  // groupId — для какого класса список загружен: чужой список (прежнего класса) не показываем.
+  const [classSubjects, setClassSubjects] = useState<{
+    groupId: string
+    items: SubjectDto[]
+    failed: boolean
+  } | null>(null)
   const [grades, setGrades] = useState<GradeDto[]>([])
   const [loading, setLoading] = useState(false)
   const [search, setSearch] = useState('')
@@ -210,6 +217,34 @@ export default function GradesPage() {
     termsApi.list().then(setTerms).catch(() => {})
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  // Смена класса: загружаем предметы этого класса. Выбранный предмет остаётся, только если
+  // он идёт и в новом классе, иначе сбрасывается. Ошибку не прячем за «все предметы школы».
+  useEffect(() => {
+    if (!activeGroupId) {
+      setClassSubjects(null)
+      setActiveSubjectId(null)
+      return
+    }
+    let stale = false
+    http
+      .get<SubjectDto[]>('/v1/subjects', { params: { groupId: activeGroupId } })
+      .then((r) => {
+        if (stale) return
+        setClassSubjects({ groupId: activeGroupId, items: r.data, failed: false })
+        setActiveSubjectId((cur) => (cur && r.data.some((s) => s.id === cur) ? cur : null))
+      })
+      .catch((e) => {
+        if (stale) return
+        setClassSubjects({ groupId: activeGroupId, items: [], failed: true })
+        setActiveSubjectId(null)
+        message.error(e?.response?.data?.message || uiText("Не удалось загрузить предметы"))
+      })
+    return () => {
+      stale = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeGroupId])
 
   // Когда четверти загрузились — выбираем текущую (в которую попадает сегодня),
   // иначе последнюю.
@@ -619,6 +654,17 @@ export default function GradesPage() {
   const activeSubject = subjects.find((s) => s.id === activeSubjectId)
   const ready = !!activeGroupId && !!activeSubjectId
 
+  // Список «Предмет»: предметы выбранного класса. Пока они грузятся, оставляем уже выбранный
+  // предмет в списке, чтобы вместо названия не мелькал его id.
+  const classSubjectsLoaded = classSubjects !== null && classSubjects.groupId === activeGroupId
+  const subjectsLoading = !!activeGroupId && !classSubjectsLoaded
+  const subjectOptions: SubjectDto[] = classSubjectsLoaded
+    ? classSubjects.items
+    : activeSubject
+      ? [activeSubject]
+      : []
+  const classWithoutSubjects = classSubjectsLoaded && !classSubjects.failed && classSubjects.items.length === 0
+
   // Значок в колонке «Чет.»: сплошной — поставил учитель, пунктирный — расчётный итог.
   const renderTermMark = (studentId: string, studentName: string) => {
     const item = termData?.byStudent[studentId]
@@ -725,13 +771,17 @@ export default function GradesPage() {
                     showSearch
                     optionFilterProp="label"
                     style={{ width: '100%' }}
-                    placeholder={uiText("Выберите предмет")}
+                    placeholder={activeGroupId ? uiText("Выберите предмет") : uiText("Сначала выберите класс")}
                     value={activeSubjectId ?? undefined}
                     onChange={(v) => setActiveSubjectId(String(v))}
-                    status={!activeSubjectId ? 'warning' : undefined}
-                    options={subjects.map((s) => ({ value: s.id, label: s.name }))}
+                    // предметы зависят от класса: пока класс не выбран, выбирать нечего
+                    disabled={!activeGroupId}
+                    loading={subjectsLoading}
+                    status={activeGroupId && !activeSubjectId && !classWithoutSubjects ? 'warning' : undefined}
+                    notFoundContent={uiText("В этом классе нет предметов")}
+                    options={subjectOptions.map((s) => ({ value: s.id, label: s.name }))}
                     optionRender={(opt) => {
-                      const s = subjects.find((x) => x.id === opt.value)
+                      const s = subjectOptions.find((x) => x.id === opt.value)
                       return (
                         <Space size={6}>
                           <span
@@ -773,6 +823,19 @@ export default function GradesPage() {
                     disabled={!ready}
                   />
                 </Col>
+                {classWithoutSubjects && (
+                  <Col xs={24}>
+                    <Alert
+                      type="info"
+                      showIcon
+                      message={
+                        isTeacher
+                          ? uiText("В этом классе нет ваших предметов. Если предмет должен быть здесь, попросите директора добавить урок в расписание класса.")
+                          : uiText("У этого класса пока нет предметов. Добавьте уроки в расписание класса — предметы появятся здесь.")
+                      }
+                    />
+                  </Col>
+                )}
                 <Col xs={24} lg={12}>
                   <div style={{ fontSize: 11, color: SP.muted, fontWeight: 700, marginBottom: 4 }}>
                     {" " + uiText("ДАТЫ УРОКОВ") + " "}</div>
