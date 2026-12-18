@@ -1751,6 +1751,68 @@ html[data-theme='dark'] .ant-segmented .ant-segmented-item-selected {
   font-size: 15px;
   border-right: 2px solid var(--sp-border) !important;
 }
+/* Скелетон журнала: мерцающие полоски, пока грузятся оценки нового предмета */
+.gj-sk {
+  display: block;
+  margin: 0 auto;
+  border-radius: 6px;
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--sp-text) 9%, transparent) 25%,
+    color-mix(in srgb, var(--sp-text) 18%, transparent) 50%,
+    color-mix(in srgb, var(--sp-text) 9%, transparent) 75%
+  );
+  background-size: 200% 100%;
+  animation: gj-sk-shimmer 1.4s ease-in-out infinite;
+}
+.gj-sk--date {
+  width: 22px;
+  height: 22px;
+}
+.gj-sk--grade {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+}
+.gj-sk--avg {
+  width: 28px;
+  height: 16px;
+}
+.gj-sk--text {
+  display: inline-block;
+  width: 72px;
+  height: 12px;
+  margin: 0;
+  vertical-align: middle;
+}
+.gj-sk-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--sp-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* заглушка не кликается и не подсвечивается как обычная клетка */
+.gj-cell--sk {
+  cursor: default;
+}
+.gj-cell--sk:hover {
+  background: transparent;
+}
+@keyframes gj-sk-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gj-sk {
+    animation: none;
+  }
+}
 /* Итог четверти: сплошной значок — поставил учитель, пунктирный — расчётный */
 .gj-term-mark {
   display: inline-grid;

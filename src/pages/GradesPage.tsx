@@ -35,6 +35,7 @@ import { matchesName } from '../lib/studentSearch'
 import { essayCaption, essayFormula, formatGrade, isEssay } from '../lib/essayGrade'
 import { termGradesApi, type TermGradeItem } from '../api/termGradesApi'
 import TermGradeModal from '../components/TermGradeModal'
+import JournalSkeleton from '../components/JournalSkeleton'
 import { http } from '../api'
 import {
   extendToInclude,
@@ -141,6 +142,11 @@ export default function GradesPage() {
   } | null>(null)
   const [grades, setGrades] = useState<GradeDto[]>([])
   const [loading, setLoading] = useState(false)
+  // Для какого выбора (предмет|с|по) оценки в `grades` уже загружены. Пока он не совпал с
+  // текущим выбором, показываем заглушку-скелетон, а не оценки прежнего предмета.
+  const [gradesKey, setGradesKey] = useState<string | null>(null)
+  const gradesKeyRef = useRef<string | null>(null)
+  const gradesRequest = useRef(0)
   const [search, setSearch] = useState('')
 
   // Учебные периоды (четверти) + выбранная четверть.
@@ -186,6 +192,9 @@ export default function GradesPage() {
     byStudent: Record<string, TermGradeItem>
   } | null>(null)
   const termRequest = useRef(0)
+  // Для какого выбора (четверть|предмет|класс) итоги уже пришли или не пришли: пока не пришли,
+  // в колонке «Чет.» показываем заглушку, а не прочерк.
+  const [termSettledKey, setTermSettledKey] = useState<string | null>(null)
   const [termTarget, setTermTarget] = useState<{ studentId: string; studentName: string } | null>(null)
 
   // Modal
@@ -323,8 +332,15 @@ export default function GradesPage() {
   }, [scheduleItems, activeSubjectId, uiLanguage()])
 
   // Загружаем оценки за четверть
+  const gradesWanted = activeSubjectId ? `${activeSubjectId}|${gradeRange.from}|${gradeRange.to}` : null
+  // Оценки загружены именно для выбранного предмета и четверти (а не остались от прежнего).
+  const gradesReady = gradesWanted !== null && gradesKey === gradesWanted
+
   const loadGrades = async () => {
     if (!activeSubjectId) return
+    const key = `${activeSubjectId}|${gradeRange.from}|${gradeRange.to}`
+    // Отвечает только последний запрос: поздний ответ прежнего предмета не затрёт свежий.
+    const request = ++gradesRequest.current
     setLoading(true)
     try {
       const r = await http.get<GradeDto[]>('/v1/grades', {
@@ -334,11 +350,20 @@ export default function GradesPage() {
           to: gradeRange.to,
         },
       })
+      if (request !== gradesRequest.current) return
       setGrades(r.data)
+      gradesKeyRef.current = key
+      setGradesKey(key)
     } catch (e: any) {
+      if (request !== gradesRequest.current) return
+      // Другой предмет не загрузился — оценки прежнего под ним не оставляем.
+      // Обновление после «поставить/удалить» (тот же выбор) не стираем.
+      if (gradesKeyRef.current !== key) setGrades([])
+      gradesKeyRef.current = key
+      setGradesKey(key)
       message.error(e?.response?.data?.message || uiText("Не удалось загрузить оценки"))
     } finally {
-      setLoading(false)
+      if (request === gradesRequest.current) setLoading(false)
     }
   }
 
@@ -369,12 +394,16 @@ export default function GradesPage() {
         scaleMax: r.scaleMax,
         byStudent: Object.fromEntries(r.items.map((i) => [i.studentId, i])),
       })
+      setTermSettledKey(termKey)
     } catch (e: any) {
       if (request !== termRequest.current) return
       setTermGrades(null)
+      setTermSettledKey(termKey)
       message.error(e?.response?.data?.message || uiText("Не удалось загрузить итоги четверти"))
     }
   }
+  // Итоги этой четверти и предмета ещё грузятся
+  const termPending = !!termKey && termSettledKey !== termKey
 
   useEffect(() => {
     loadTermGrades()
@@ -547,6 +576,8 @@ export default function GradesPage() {
     narrowed,
     visibleRange.start,
     visibleRange.end,
+    // таблица появляется после скелетона — тогда тоже прокручиваем к последним урокам
+    gradesReady,
   ])
 
   const openAdd = (studentId: string, studentName: string, date?: string) => {
@@ -928,7 +959,13 @@ export default function GradesPage() {
                         </Tag>
                       )}
                       <Text type="secondary" style={{ fontSize: 12 }}>
-                        {visibleChildren.length} {" " + uiText("уч. ·") + " "}{dateColumns.length} {" " + uiText("уроков") + " "}</Text>
+                        {visibleChildren.length} {" " + uiText("уч. ·") + " "}
+                        {gradesReady ? (
+                          <>{dateColumns.length} {" " + uiText("уроков") + " "}</>
+                        ) : (
+                          <span className="gj-sk gj-sk--text" aria-hidden="true" />
+                        )}
+                      </Text>
                     </Space>
                     <DatePicker
                       size="small"
@@ -982,6 +1019,8 @@ export default function GradesPage() {
                       description={uiText("Учеников не найдено")}
                       image={Empty.PRESENTED_IMAGE_SIMPLE}
                     />
+                  ) : !gradesReady ? (
+                    <JournalSkeleton names={visibleChildren.map((c) => `${c.firstName} ${c.lastName}`.trim())} />
                   ) : (
                     <div className="gj-wrap" ref={journalRef}>
                       <table className="gj">
@@ -1107,7 +1146,15 @@ export default function GradesPage() {
                                   }}
                                 >
                                   {/* Четвертей в школе нет — показываем только округлённый средний за месяц */}
-                                  {activeTerm ? renderTermMark(c.id, fullName) : (termGrade ?? '—')}
+                                  {activeTerm ? (
+                                    termPending ? (
+                                      <span className="gj-sk gj-sk--avg" aria-hidden="true" />
+                                    ) : (
+                                      renderTermMark(c.id, fullName)
+                                    )
+                                  ) : (
+                                    (termGrade ?? '—')
+                                  )}
                                 </td>
 
                                 {cols.map((d) => {
@@ -1213,7 +1260,7 @@ export default function GradesPage() {
                       </table>
                     </div>
                   )}
-                  {loading && (
+                  {loading && gradesReady && (
                     <Text type="secondary" style={{ fontSize: 12 }}>
                       {" " + uiText("Загружаю...") + " "}</Text>
                   )}
