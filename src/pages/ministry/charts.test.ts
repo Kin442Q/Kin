@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { TrendPoint } from '../../api/ministryApi'
-import { COMPARE_LIMIT, compareData, schoolBands, trendData, type CompareItem } from './charts'
+import { COMPARE_LIMIT, SCORE_LIMIT, compareData, schoolScores, trendData, type CompareItem } from './charts'
 
 const week = (weekStart: string, over: Partial<TrendPoint> = {}): TrendPoint => ({
   weekStart,
@@ -33,29 +33,32 @@ describe('trendData: недели → точки линий', () => {
   })
 })
 
-const school = (avgPercent: number | null, scaleMismatch = false) => ({ avgPercent, flags: { scaleMismatch } })
+const school = (name: string, avgPercent: number | null, scaleMismatch = false) => ({ id: name, name, avgPercent, flags: { scaleMismatch } })
+const names = (list: Array<{ name: string }>) => list.map((s) => s.name)
 
-describe('schoolBands: школы по среднему баллу', () => {
-  it('раскладывает по диапазонам, пустые диапазоны не показывает', () => {
-    const bands = schoolBands([school(95), school(90), school(80), school(75), school(60), school(30), school(null)])
-    const byType = Object.fromEntries(bands.map((b) => [b.type, b.value]))
-    expect(byType['90 % и выше']).toBe(2)
-    expect(byType['75–89 %']).toBe(2)
-    expect(byType['60–74 %']).toBe(1)
-    expect(byType['Ниже 60 %']).toBe(1)
-    expect(byType['Нет оценок']).toBe(1)
-    expect(byType['Проверить шкалу']).toBeUndefined()
+describe('schoolScores: самые высокие и самые низкие баллы', () => {
+  it('высокие — от лучшей школы, низкие — от самой слабой, без повторов', () => {
+    const r = schoolScores([school('Б', 60), school('А', 95), school('В', 30), school('Г', 80)])
+    expect(names(r.high)).toEqual(['А', 'Г'])
+    expect(names(r.low)).toEqual(['В', 'Б'])
+    expect(r.between).toBe(0)
   })
 
-  it('школа с оценками выше шкалы не попадает в диапазоны: её 170 % недостоверны', () => {
-    const bands = schoolBands([school(170.7, true), school(85)])
-    expect(bands.find((b) => b.type === '90 % и выше')).toBeUndefined()
-    expect(bands.find((b) => b.type === 'Проверить шкалу')?.value).toBe(1)
-    expect(bands.find((b) => b.type === '75–89 %')?.value).toBe(1)
+  it('школ много — по краям не больше лимита, остальные посчитаны', () => {
+    const r = schoolScores(Array.from({ length: 14 }, (_, i) => school(`Школа ${i}`, 40 + i)))
+    expect(r.high).toHaveLength(SCORE_LIMIT)
+    expect(r.low).toHaveLength(SCORE_LIMIT)
+    expect(r.between).toBe(4)
+    expect(r.high[0].value).toBe(53)
+    expect(r.low[0].value).toBe(40)
   })
 
-  it('без школ — пусто', () => {
-    expect(schoolBands([])).toEqual([])
+  it('неверная шкала и пустой журнал не сравниваются с остальными', () => {
+    const r = schoolScores([school('А', 170.7, true), school('Б', 85), school('В', null)])
+    expect(names(r.high)).toEqual(['Б'])
+    expect(r.low).toEqual([])
+    expect(r.scale).toEqual(['А'])
+    expect(r.none).toBe(1)
   })
 })
 

@@ -1,14 +1,16 @@
-import { Column, Line, Pie } from '@ant-design/charts'
+import { Column, Line } from '@ant-design/charts'
 import { Empty } from 'antd'
 import dayjs from 'dayjs'
 
 import { uiText } from '../../i18n/uiText'
 import { useChartTheme } from '../../theme/chartTheme'
 import type { SchoolRow, TrendPoint } from '../../api/ministryApi'
+import { SP } from '../../components/sprout'
+import { pct } from './shared'
 
 /* ============================================================
    Диаграммы сводки министерства. Данные для них готовят чистые функции
-   (trendData, schoolBands, compareData): их проверяют тестами без отрисовки.
+   (trendData, schoolScores, compareData): их проверяют тестами без отрисовки.
    ============================================================ */
 
 export interface TrendDatum {
@@ -29,33 +31,34 @@ export function trendData(weeks: TrendPoint[]): TrendDatum[] {
   return out
 }
 
-export interface BandDatum {
-  type: string
+export type ScoreSchool = Pick<SchoolRow, 'id' | 'name' | 'avgPercent'> & { flags: Pick<SchoolRow['flags'], 'scaleMismatch'> }
+
+export interface ScoreDatum {
+  id: string
+  name: string
   value: number
 }
 
+/** Сколько школ показываем с каждого края: самых высоких и самых низких. */
+export const SCORE_LIMIT = 5
+
 /**
- * Школы по среднему баллу (в процентах от шкалы). Школы, у которых оценки выше максимума шкалы,
- * в диапазоны не попадают: их средний балл недостоверен, их надо проверить отдельно.
+ * Школы с самым высоким и самым низким средним баллом (в процентах от шкалы). Одна школа не бывает
+ * в обоих списках сразу. Школы с неверной шкалой и без оценок идут отдельно: сравнивать их не с чем.
  */
-export function schoolBands(schools: Array<Pick<SchoolRow, 'avgPercent'> & { flags: Pick<SchoolRow['flags'], 'scaleMismatch'> }>): BandDatum[] {
-  const counts = { high: 0, good: 0, mid: 0, low: 0, none: 0, scale: 0 }
+export function schoolScores(schools: ScoreSchool[]) {
+  const rated: ScoreDatum[] = []
+  const scale: string[] = []
+  let none = 0
   for (const s of schools) {
-    if (s.flags.scaleMismatch) counts.scale++
-    else if (s.avgPercent == null) counts.none++
-    else if (s.avgPercent >= 90) counts.high++
-    else if (s.avgPercent >= 75) counts.good++
-    else if (s.avgPercent >= 60) counts.mid++
-    else counts.low++
+    if (s.flags.scaleMismatch) scale.push(s.name)
+    else if (s.avgPercent == null) none++
+    else rated.push({ id: s.id, name: s.name, value: s.avgPercent })
   }
-  return [
-    { type: uiText('90 % и выше'), value: counts.high },
-    { type: uiText('75–89 %'), value: counts.good },
-    { type: uiText('60–74 %'), value: counts.mid },
-    { type: uiText('Ниже 60 %'), value: counts.low },
-    { type: uiText('Нет оценок'), value: counts.none },
-    { type: uiText('Проверить шкалу'), value: counts.scale },
-  ].filter((b) => b.value > 0)
+  rated.sort((a, b) => b.value - a.value || a.name.localeCompare(b.name))
+  const high = rated.slice(0, Math.min(SCORE_LIMIT, Math.ceil(rated.length / 2)))
+  const low = rated.slice(high.length).slice(-SCORE_LIMIT).reverse()
+  return { high, low, between: rated.length - high.length - low.length, scale, none }
 }
 
 export interface CompareItem {
@@ -109,22 +112,49 @@ export function TrendChart({ weeks }: { weeks: TrendPoint[] }) {
   )
 }
 
-/** Распределение школ по среднему баллу: кольцевая диаграмма. */
-export function BandsChart({ schools }: { schools: SchoolRow[] }) {
-  const theme = useChartTheme()
-  const data = schoolBands(schools)
-  if (!data.length) return empty(uiText('Школ нет.'))
+function ScoreList({ title, color, items }: { title: string; color: string; items: ScoreDatum[] }) {
   return (
-    <Pie
-      theme={theme}
-      data={data}
-      angleField="value"
-      colorField="type"
-      innerRadius={0.6}
-      height={300}
-      label={{ text: 'value', style: { fontWeight: 600 } }}
-      legend={{ color: { position: 'bottom' } }}
-    />
+    <section>
+      <div style={{ fontWeight: 600, color: SP.text, marginBottom: 8 }}>{title}</div>
+      <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 10 }}>
+        {items.map((s) => (
+          <li key={s.id}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, color: SP.text }}>
+              <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{s.name}</span>
+              <span style={{ fontWeight: 600, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{pct(s.value)}</span>
+            </div>
+            <div aria-hidden style={{ height: 8, borderRadius: 4, background: SP.borderSoft, marginTop: 4, overflow: 'hidden' }}>
+              <div style={{ width: `${Math.min(100, Math.max(0, s.value))}%`, height: '100%', borderRadius: 4, background: color }} />
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+/** Школы с самым высоким и самым низким средним баллом: полоски от 0 до 100 %. */
+export function ScoresChart({ schools }: { schools: ScoreSchool[] }) {
+  if (!schools.length) return empty(uiText('Школ нет.'))
+  const { high, low, between, scale, none } = schoolScores(schools)
+  const note = { fontSize: 13, color: SP.textMid } as const
+  return (
+    <div style={{ display: 'grid', gap: 18 }}>
+      {high.length === 0 && <div style={note}>{uiText('Пока нет школ, у которых можно посчитать средний балл.')}</div>}
+      {high.length > 0 && (
+        <ScoreList title={low.length ? uiText('Самый высокий балл') : uiText('Средний балл')} color={SP.primary} items={high} />
+      )}
+      {between > 0 && <div style={note}>{uiText('Между ними ещё школ: {0}', between)}</div>}
+      {low.length > 0 && <ScoreList title={uiText('Самый низкий балл')} color={SP.rose} items={low} />}
+      {scale.length > 0 && (
+        <div style={{ ...note, background: SP.yellowSoft, borderRadius: 10, padding: '10px 12px', overflowWrap: 'anywhere' }}>
+          <div style={{ fontWeight: 600, color: SP.text }}>{uiText('Балл не посчитан, проверьте шкалу: {0}', scale.length)}</div>
+          {scale.slice(0, SCORE_LIMIT).join(', ')}
+          {scale.length > SCORE_LIMIT && '…'}
+        </div>
+      )}
+      {none > 0 && <div style={note}>{uiText('Школ без оценок за период: {0}', none)}</div>}
+    </div>
   )
 }
 

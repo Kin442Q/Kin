@@ -10,7 +10,7 @@ import { SP, SproutKPI, SproutPageHeader } from '../../components/sprout'
 import { ministryApi, type MinistryOverview } from '../../api/ministryApi'
 import { HeatCell, MinistryFilterBar, num, pct, placeName, useMinistryFilters, useMinistryQuery } from './shared'
 
-import { BandsChart, CompareChart, TrendChart, type CompareItem } from './charts'
+import { CompareChart, ScoresChart, TrendChart, type CompareItem } from './charts'
 import { TableTitle, helpColumns } from '../../components/TableHelp'
 import { ministryHelp, ministryTables } from './help'
 
@@ -157,8 +157,8 @@ export default function MinistryOverviewPage() {
               </Card>
             </Col>
             <Col xs={24} lg={9}>
-              <Card title={uiText('Школы по среднему баллу')}>
-                {schoolsQ.isLoading ? <Skeleton active paragraph={{ rows: 5 }} /> : <BandsChart schools={schoolRows} />}
+              <Card title={uiText('Школы по среднему баллу')} extra={<span style={{ fontSize: 12, color: SP.muted }}>{uiText('в процентах')}</span>}>
+                {schoolsQ.isLoading ? <Skeleton active paragraph={{ rows: 5 }} /> : <ScoresChart schools={schoolRows} />}
               </Card>
             </Col>
           </Row>
