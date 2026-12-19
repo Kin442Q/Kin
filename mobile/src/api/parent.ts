@@ -1,5 +1,6 @@
 import { http } from './http'
-import type { AttendanceDto, AttendanceStatus } from './attendance'
+import type { AttendanceDay, AttendanceDto, AttendanceStatus } from './attendance'
+import type { StudentTermReport } from './termGrades'
 
 export interface KidDto {
   id: string
@@ -75,6 +76,8 @@ export interface ParentGradeDto {
   subjectId: string
   value: number
   type: 'CLASSWORK' | 'HOMEWORK' | 'CONTROL' | 'EXAM' | 'PROJECT' | 'OTHER'
+  /** Изложение: две оценки, из которых получен итог. */
+  essayParts?: number[]
   date: string
   comment: string | null
   subject?: { id: string; name: string; color: string }
@@ -116,6 +119,13 @@ export const parentApi = {
         params: { from, to },
       })
       .then((r) => r.data),
+  /** Пропущенные уроки (сам день не пропущен). */
+  lessonAbsences: (kidId: string, from: string, to: string) =>
+    http
+      .get<AttendanceDay[]>(`/v1/parent/kids/${kidId}/lesson-absences`, {
+        params: { from, to },
+      })
+      .then((r) => r.data),
   payments: (kidId: string) =>
     http
       .get<PaymentDto[]>(`/v1/parent/kids/${kidId}/payments`)
@@ -133,5 +143,10 @@ export const parentApi = {
   homework: (kidId: string) =>
     http
       .get<ParentHomeworkDto[]>(`/v1/parent/kids/${kidId}/homework`)
+      .then((r) => r.data),
+  /** Итоги четвертей: поставил учитель или расчётные. */
+  termGrades: (kidId: string) =>
+    http
+      .get<StudentTermReport>(`/v1/parent/kids/${kidId}/term-grades`)
       .then((r) => r.data),
 }

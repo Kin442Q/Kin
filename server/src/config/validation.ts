@@ -31,14 +31,27 @@ export const envValidationSchema = Joi.object({
   MAIL_FROM: Joi.string().optional().allow(''),
   APP_URL: Joi.string().uri().optional().allow(''),
 
+  /** SMS: имя адаптера (пусто — SMS выключены), ключ провайдера и имя отправителя. */
+  SMS_PROVIDER: Joi.string().optional().allow(''),
+  SMS_API_KEY: Joi.string().optional().allow(''),
+  SMS_SENDER: Joi.string().optional().allow(''),
+  /** Число (id имени отправителя у ROW SMS). Строкой: опечатка не должна ронять весь сервер при запуске — SMS просто не подключатся. */
+  SMS_ALIAS_ID: Joi.string().optional().allow(''),
+  /** Только для разработки (SMS_PROVIDER=capture): файл, куда пишутся SMS вместо отправки. */
+  SMS_CAPTURE_FILE: Joi.string().optional().allow(''),
+
   /** Сколько прокси перед сервером (по умолчанию 1, как на Railway): от этого зависит настоящий адрес клиента для лимита запросов. */
   TRUST_PROXY: Joi.string().optional().allow(''),
 
   /** Адреса (через запятую), куда писать об ошибках сервера. Нужен RESEND_API_KEY. */
   ALERT_EMAIL: Joi.string().optional().allow(''),
 
-  TELEGRAM_BOT_TOKEN: Joi.string().optional().allow(''),
-  TELEGRAM_CHAT_ID: Joi.string().optional().allow(''),
+  /** Когда напоминать учителям об оценках: «ЧЧ:ММ» по Душанбе (по умолчанию 08:30) или «off». */
+  GRADE_REMINDER_TIME: Joi.string().optional().allow(''),
+  /** Напоминание после уроков: минут после последнего урока (15) или «off»; время без расписания (15:00) или «off». */
+  GRADE_FOLLOWUP_DELAY_MINUTES: Joi.string().optional().allow(''),
+  GRADE_FOLLOWUP_NO_SCHEDULE_TIME: Joi.string().optional().allow(''),
+
 
   STORAGE_DRIVER: Joi.string().valid('local').default('local'),
   STORAGE_DIR: Joi.string().optional().allow(''),

@@ -28,13 +28,16 @@ const hw = {
 
 describe('HomeworkStatusService', () => {
   let prisma: PrismaMock
-  let access: { assertStaffAccess: jest.Mock }
+  let access: { assertStaffAccess: jest.Mock; assertTeacherSubject: jest.Mock }
   let notice: { parentIdsByStudent: jest.Mock; notify: jest.Mock }
   let service: HomeworkStatusService
 
   beforeEach(() => {
     prisma = createPrismaMock()
-    access = { assertStaffAccess: jest.fn().mockResolvedValue(undefined) }
+    access = {
+      assertStaffAccess: jest.fn().mockResolvedValue(undefined),
+      assertTeacherSubject: jest.fn().mockResolvedValue(undefined),
+    }
     notice = {
       parentIdsByStudent: jest.fn().mockResolvedValue(new Map()),
       notify: jest.fn().mockResolvedValue({ sent: 1 }),
@@ -59,6 +62,20 @@ describe('HomeworkStatusService', () => {
       await expect(service.roster(teacher, 'hw1')).rejects.toThrow(ForbiddenException)
       expect(prisma.student.findMany).not.toHaveBeenCalled()
       expect(access.assertStaffAccess).toHaveBeenCalledWith(teacher, hw.group)
+    })
+  })
+
+  describe('предмет', () => {
+    it('учитель без доступа к предмету не видит и не меняет статусы по прямой ссылке', async () => {
+      access.assertTeacherSubject.mockRejectedValue(new ForbiddenException('Этот предмет вам не выдан'))
+      await expect(service.roster(teacher, 'hw1')).rejects.toThrow(ForbiddenException)
+      await expect(service.setStatuses(teacher, 'hw1', [{ studentId: 'a', status: 'DONE' }])).rejects.toThrow(
+        ForbiddenException,
+      )
+      await expect(service.notifyParents(teacher, 'hw1', { studentIds: ['a'] })).rejects.toThrow(ForbiddenException)
+      expect(prisma.student.findMany).not.toHaveBeenCalled()
+      expect(prisma.homeworkSubmission.upsert).not.toHaveBeenCalled()
+      expect(notice.notify).not.toHaveBeenCalled()
     })
   })
 

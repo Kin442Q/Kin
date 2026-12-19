@@ -25,6 +25,7 @@ import dayjs from 'dayjs'
 
 import { SP, SproutPageHeader, SproutEmpty } from '../components/sprout'
 import { useDataStore } from '../store/dataStore'
+import TeacherNoAccess, { useIsTeacher, useTeacherWithoutClasses } from '../components/TeacherNoAccess'
 import { http } from '../api'
 import HomeworkStatusModal from '../components/HomeworkStatusModal'
 
@@ -57,6 +58,11 @@ export default function HomeworkPage() {
   const groups = useDataStore((s) => s.groups)
 
   const [subjects, setSubjects] = useState<SubjectDto[]>([])
+  const [subjectsLoaded, setSubjectsLoaded] = useState(false)
+  const isTeacher = useIsTeacher()
+  const noClasses = useTeacherWithoutClasses()
+  const noSubjects = isTeacher && subjectsLoaded && subjects.length === 0
+  const noAccess = noClasses || noSubjects
   const [items, setItems] = useState<HomeworkDto[]>([])
   const [loading, setLoading] = useState(false)
   const [filter, setFilter] = useState<Filter>('upcoming')
@@ -76,7 +82,10 @@ export default function HomeworkPage() {
   useEffect(() => {
     http
       .get<SubjectDto[]>('/v1/subjects')
-      .then((r) => setSubjects(r.data))
+      .then((r) => {
+        setSubjects(r.data)
+        setSubjectsLoaded(true)
+      })
       .catch((e) =>
         message.error(e?.response?.data?.message || uiText("Не удалось загрузить предметы")),
       )
@@ -187,11 +196,17 @@ export default function HomeworkPage() {
         iconAccent="yellow"
         description={uiText("Задания для класса с автоматической рассылкой родителям")}
         actions={
-          <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
-            {" " + uiText("Задать ДЗ") + " "}</Button>
+          noAccess ? undefined : (
+            <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
+              {" " + uiText("Задать ДЗ") + " "}</Button>
+          )
         }
       />
 
+      {noAccess ? (
+        <TeacherNoAccess missing={noClasses ? 'classes' : 'subjects'} />
+      ) : (
+      <>
       <Card className="glass" bordered={false} style={{ marginBottom: 12 }}>
         <Row gutter={[12, 12]} align="middle">
           <Col xs={24} md={8}>
@@ -388,6 +403,8 @@ export default function HomeworkPage() {
             {" " + uiText("Загружаю...") + " "}</Text>
         )}
       </motion.div>
+      </>
+      )}
 
       <HomeworkStatusModal homeworkId={statusFor} onClose={() => setStatusFor(null)} />
 

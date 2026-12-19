@@ -13,11 +13,13 @@
  */
 import { PrismaClient, GradeType, AttendanceStatus } from '@prisma/client'
 import bcrypt from 'bcryptjs'
+import { randomBytes } from 'node:crypto'
 
 const prisma = new PrismaClient()
 
 const DEMO_SLUG = 'demo'
-const DEMO_PASSWORD = 'Demo123456!'
+// Пароль не хранится в репозитории (он публичный): DEMO_PASSWORD из окружения или случайный.
+const DEMO_PASSWORD = process.env.DEMO_PASSWORD || randomBytes(9).toString('base64url') + '!1'
 
 // Детерминированный «псевдослучайный» выбор — чтобы сид был стабильным.
 let seed = 7

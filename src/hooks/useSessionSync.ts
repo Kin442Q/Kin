@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { http } from '../api/http'
 import { useAuthStore } from '../store/authStore'
+import { watchAccountChanges } from '../lib/sessionGuard'
 
 /**
  * Освежает данные сессии из /auth/me при старте приложения: включённые
@@ -15,6 +16,9 @@ export function useSessionSync() {
   const token = useAuthStore((s) => s.token)
   const updateUser = useAuthStore((s) => s.updateUser)
 
+  // вошли под другим аккаунтом в соседней вкладке — перезагружаем эту
+  useEffect(() => watchAccountChanges(), [])
+
   useEffect(() => {
     if (!userId || !token) return
     let cancelled = false
@@ -28,6 +32,8 @@ export function useSessionSync() {
           institution: me?.institution ?? null,
           homeroomGroups: me?.homeroomGroups ?? [],
           mustChangePassword: !!me?.mustChangePassword,
+          // логин мог смениться по ссылке из письма в другом окне или на другом устройстве
+          ...(typeof me?.email === 'string' && me.email ? { email: me.email } : {}),
         })
       })
       .catch(() => {

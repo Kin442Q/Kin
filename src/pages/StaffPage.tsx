@@ -98,6 +98,7 @@ export default function StaffPage() {
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [editing, setEditing] = useState<Staff | null>(null)
   const [form] = Form.useForm()
+  const emailDraft = Form.useWatch('email', form) as string | undefined
   // Итог выдачи доступа: письмо ушло или не ушло (тогда можно отправить ещё раз)
   const [access, setAccess] = useState<{ grant: AccessGrant; userId: string } | null>(null)
 
@@ -258,6 +259,10 @@ export default function StaffPage() {
 
   /** id аккаунта редактируемого сотрудника (если у него есть вход в систему). */
   const editingUserId = editing ? staffApi.find((row) => row.id === editing.id)?.user?.id : undefined
+  /** Почта, под которой человек входит сейчас. Если её меняют в форме — письмо уйдёт на новый адрес. */
+  const loginEmail = editing ? staffApi.find((row) => row.id === editing.id)?.user?.email : undefined
+  const newLoginEmail = emailDraft?.trim() ?? ''
+  const emailWillChange = !!loginEmail && !!newLoginEmail && newLoginEmail.toLowerCase() !== loginEmail.toLowerCase()
 
   const sendLink = async () => {
     if (!editing || !editingUserId) return
@@ -505,7 +510,15 @@ export default function StaffPage() {
             name="email"
             label="Email"
             dependencies={['canLogin']}
-            extra={uiText("Если сотруднику нужен вход в систему, на этот адрес придёт письмо со ссылкой: пароль он придумает сам. Пароль вы не задаёте и не видите.")}
+            extra={
+              emailWillChange ? (
+                <Text type="warning">
+                  {uiText("Вход переключится на новый адрес сразу после сохранения. Ссылка для пароля уйдёт на {0}: доступ к старой почте не нужен.", newLoginEmail)}
+                </Text>
+              ) : (
+                uiText("Если сотруднику нужен вход в систему, на этот адрес придёт письмо со ссылкой: пароль он придумает сам. Пароль вы не задаёте и не видите.")
+              )
+            }
             rules={[
               { type: 'email', message: uiText("Некорректный email") },
               ({ getFieldValue }) => ({

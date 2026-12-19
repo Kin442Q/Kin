@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common'
+import { Injectable, NotFoundException } from '@nestjs/common'
 import { PrismaService } from '../../infrastructure/prisma/prisma.service'
 import { RedisService } from '../../infrastructure/redis/redis.service'
 import type { AuthUser } from '../../common/types/jwt-payload'
@@ -82,6 +82,10 @@ export class FinanceService {
           }),
         ])
 
+      // Класс другой школы для пользователя «не существует» (раньше отдавались его название и расходы)
+      if (user.kindergartenId && group.kindergartenId !== user.kindergartenId) {
+        throw new NotFoundException('Группа не найдена')
+      }
       const studentsCount = students.length
       const income =
         Number(paymentsAgg._sum.amount ?? 0) + Number(extraAgg._sum.amount ?? 0)

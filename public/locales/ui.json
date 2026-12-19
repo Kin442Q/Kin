@@ -3039,6 +3039,42 @@
     "en": "Could not load attendance",
     "tg": "Боркунии давомот муяссар нашуд"
   },
+  "Точное место: {0} · примерно, по району: {1}": {
+    "en": "Exact location: {0} · approximate, by district: {1}",
+    "tg": "Ҷойи дақиқ: {0} · тахминан, аз рӯи ноҳия: {1}"
+  },
+  "У {0} школ не указаны координаты — на карте они показаны примерно, по району. Точное место школа задаёт в своих настройках.": {
+    "en": "{0} schools have no coordinates, so they are shown on the map approximately, by district. A school sets its exact location in its settings.",
+    "tg": "Барои {0} мактаб координатаҳо нишон дода нашудаанд, бинобар ин онҳо дар харита тахминан, аз рӯи ноҳия нишон дода мешаванд. Ҷойи дақиқро мактаб дар танзимоти худ муайян мекунад."
+  },
+  "низкий": {
+    "en": "low",
+    "tg": "паст"
+  },
+  "высокий": {
+    "en": "high",
+    "tg": "баланд"
+  },
+  "примерное место (по району)": {
+    "en": "approximate location (by district)",
+    "tg": "ҷойи тахминӣ (аз рӯи ноҳия)"
+  },
+  "Положение примерное: по району": {
+    "en": "Approximate location: by district",
+    "tg": "Ҷойгиршавӣ тахминӣ: аз рӯи ноҳия"
+  },
+  "нет данных": {
+    "en": "no data",
+    "tg": "маълумот нест"
+  },
+  "Показаны первые {0} из {1}": {
+    "en": "Showing the first {0} of {1}",
+    "tg": "Аввалин {0} аз {1} нишон дода шудааст"
+  },
+  "Не удалось загрузить отметки «не был»": {
+    "en": "Could not load the absence marks",
+    "tg": "Боркунии қайдҳои «набуд» муяссар нашуд"
+  },
   "Все отмечены как присутствующие": {
     "en": "Everyone marked as present",
     "tg": "Ҳама ҳозир қайд шуданд"
@@ -4195,6 +4231,10 @@
     "en": "Select a teacher",
     "tg": "Омӯзгорро интихоб кунед"
   },
+  "У класса пока нет учителей — писать некому": {
+    "en": "This class has no teachers yet, so there is nobody to write to",
+    "tg": "Дар синф ҳоло омӯзгор нест, барои навиштан касе нест"
+  },
   "Цвет": {
     "en": "Color",
     "tg": "Ранг"
@@ -4471,10 +4511,6 @@
     "en": "Could not load meetings",
     "tg": "Боркунии маҷлисҳо муяссар нашуд"
   },
-  "Собрание создано — родители получат Telegram-уведомление ({0})": {
-    "en": "Meeting created — parents will receive a Telegram notification ({0})",
-    "tg": "Маҷлис сохта шуд — волидон дар Telegram огоҳӣ мегиранд ({0})"
-  },
   "Не удалось создать собрание": {
     "en": "Could not create the meeting",
     "tg": "Сохтани маҷлис муяссар нашуд"
@@ -4486,10 +4522,6 @@
   "Родительские собрания": {
     "en": "Parent meetings",
     "tg": "Маҷлисҳои волидон"
-  },
-  "Создавайте собрания для группы — родители автоматически получат уведомление в Telegram": {
-    "en": "Create group meetings and parents will be notified automatically via Telegram",
-    "tg": "Барои гурӯҳ маҷлис созед — волидон дар Telegram худкор огоҳӣ мегиранд"
   },
   "Все группы": {
     "en": "All groups",
@@ -4562,10 +4594,6 @@
   "Что обсудим": {
     "en": "Discussion topics",
     "tg": "Мавзӯъҳои муҳокима"
-  },
-  "После создания все родители группы, привязавшие телефон к Telegram-боту, получат уведомление автоматически.": {
-    "en": "After creation, all group parents linked to the Telegram bot will be notified automatically.",
-    "tg": "Пас аз сохтан ҳамаи волидони гурӯҳ, ки телефонро ба боти Telegram пайвастаанд, худкор огоҳӣ мегиранд."
   },
   "Завтрак": {
     "en": "Breakfast",
@@ -4895,14 +4923,6 @@
     "en": "Payment recorded",
     "tg": "Пардохт сабт шуд"
   },
-  "Родители не зарегистрированы в боте": {
-    "en": "Parents are not registered with the bot",
-    "tg": "Волидон дар бот сабт нашудаанд"
-  },
-  "Нет телефона родителей": {
-    "en": "No parent phone number",
-    "tg": "Телефони волидон нест"
-  },
   "Отправлено {0} напоминаний из {1} должников": {
     "en": "Sent {0} reminders to {1} debtors",
     "tg": "Ба {1} қарздор {0} ёдрасӣ фиристода шуд"
@@ -4922,10 +4942,6 @@
   "Платежи за {0}": {
     "en": "Payments for {0}",
     "tg": "Пардохтҳо барои {0}"
-  },
-  "Отправить Telegram напоминания всем должникам": {
-    "en": "Send Telegram reminders to all debtors",
-    "tg": "Фиристодани ёдрасии Telegram ба ҳамаи қарздорон"
   },
   "Напомнить ({0})": {
     "en": "Remind ({0})",
@@ -5011,10 +5027,6 @@
     "en": "Total debt:",
     "tg": "Маблағи қарз:"
   },
-  "💡 Напоминания будут отправлены только тем родителям, у которых привязан Telegram Chat ID.": {
-    "en": "💡 Reminders will only be sent to parents with a linked Telegram Chat ID.",
-    "tg": "💡 Ёдрасиҳо танҳо ба волидоне мераванд, ки Telegram Chat ID-ро пайвастаанд."
-  },
   "Должников": {
     "en": "Debtors",
     "tg": "Қарздорон"
@@ -5022,10 +5034,6 @@
   "Отправлено": {
     "en": "Sent",
     "tg": "Фиристода шуд"
-  },
-  "Без Telegram": {
-    "en": "No Telegram",
-    "tg": "Бе Telegram"
   },
   "Детали:": {
     "en": "Details:",
@@ -5618,6 +5626,10 @@
   "Последние оценки": {
     "en": "Latest grades",
     "tg": "Баҳоҳои охирин"
+  },
+  "Все оценки": {
+    "en": "All grades",
+    "tg": "Ҳамаи баҳоҳо"
   },
   "Все оценки →": {
     "en": "All grades →",
@@ -6859,10 +6871,6 @@
     "en": "Created",
     "tg": "Сохта шуд"
   },
-  "Родителям {0} будет отправлено уведомление в Telegram.": {
-    "en": "Parents of {0} will receive a Telegram notification.",
-    "tg": "Волидони {0} дар Telegram огоҳӣ мегиранд."
-  },
   "группы": {
     "en": "groups",
     "tg": "гурӯҳ"
@@ -6898,10 +6906,6 @@
   "Родителям": {
     "en": "Parents",
     "tg": "Ба волидон"
-  },
-  "отправится сообщение в Telegram (если настроен бот).": {
-    "en": "a Telegram message will be sent (if the bot is configured).",
-    "tg": "дар Telegram паём меравад (агар бот танзим шуда бошад)."
   },
   "не оплатили": {
     "en": "unpaid",
@@ -9199,6 +9203,342 @@
     "en": "Could not prepare the report export",
     "tg": "Омода кардани содироти ҳисобот муяссар нашуд"
   },
+  "Журнал открыт только для просмотра": {
+    "en": "The journal is view-only",
+    "tg": "Журнал танҳо барои дидан кушода аст"
+  },
+  "Оценки ставит и удаляет учитель предмета.": {
+    "en": "Grades are entered and deleted by the subject teacher.",
+    "tg": "Баҳоро муаллими фан мегузорад ва нест мекунад."
+  },
+  "Область и район": {
+    "en": "Region and district",
+    "tg": "Вилоят ва ноҳия"
+  },
+  "Выберите область, затем район": {
+    "en": "Choose a region, then a district",
+    "tg": "Аввал вилоятро, баъд ноҳияро интихоб кунед"
+  },
+  "Выберите область и район": {
+    "en": "Choose a region and a district",
+    "tg": "Вилоят ва ноҳияро интихоб кунед"
+  },
+  "Нужно для региональной статистики министерства и районных отделов.": {
+    "en": "Used for regional statistics for the ministry and district departments.",
+    "tg": "Барои омори минтақавии вазорат ва шӯъбаҳои ноҳиявӣ лозим аст."
+  },
+  "Шкала оценок школы": {
+    "en": "School grading scale",
+    "tg": "Шкалаи баҳогузории мактаб"
+  },
+  "Пятибалльная (1–5)": {
+    "en": "Five-point (1–5)",
+    "tg": "Панҷбалла (1–5)"
+  },
+  "Десятибалльная (1–10)": {
+    "en": "Ten-point (1–10)",
+    "tg": "Даҳбалла (1–10)"
+  },
+  "Нужна, чтобы сравнивать школы с разной системой оценок.": {
+    "en": "Needed to compare schools with different grading systems.",
+    "tg": "Барои муқоисаи мактабҳои дорои низоми гуногуни баҳогузорӣ лозим аст."
+  },
+  "Район": {
+    "en": "District",
+    "tg": "Ноҳия"
+  },
+  "Не указан": {
+    "en": "Not set",
+    "tg": "Нишон дода нашудааст"
+  },
+  "Вся страна: область и район": {
+    "en": "Whole country: region and district",
+    "tg": "Тамоми кишвар: вилоят ва ноҳия"
+  },
+  "90 дней": {
+    "en": "90 days",
+    "tg": "90 рӯз"
+  },
+  "Область": {
+    "en": "Region",
+    "tg": "Вилоят"
+  },
+  "Школ": {
+    "en": "Schools",
+    "tg": "Мактабҳо"
+  },
+  "Учеников на учителя": {
+    "en": "Students per teacher",
+    "tg": "Хонандагон ба як муаллим"
+  },
+  "Качество знаний": {
+    "en": "Knowledge quality",
+    "tg": "Сифати дониш"
+  },
+  "Успеваемость": {
+    "en": "Academic performance",
+    "tg": "Пешрафти таҳсил"
+  },
+  "Сводка по школам": {
+    "en": "School summary",
+    "tg": "Ҳисоботи мактабҳо"
+  },
+  "Период: {0} — {1}. Средний балл приведён к 100 % шкалы школы, поэтому школы с пяти- и десятибалльной системой сопоставимы.": {
+    "en": "Period: {0} — {1}. The average score is expressed as a percentage of the school's grading scale, so schools using 5-point and 10-point systems can be compared.",
+    "tg": "Давра: {0} — {1}. Баҳои миёна ба фоизи тарозуи мактаб оварда шудааст, бинобар ин мактабҳои панҷбалла ва даҳбалла муқоиса карда мешаванд."
+  },
+  "Не удалось загрузить сводку. Попробуйте обновить страницу.": {
+    "en": "Could not load the summary. Try refreshing the page.",
+    "tg": "Ҳисобот бор нашуд. Саҳифаро нав кунед."
+  },
+  "В вашем охвате пока нет действующих школ.": {
+    "en": "There are no active schools in your scope yet.",
+    "tg": "Дар доираи шумо ҳоло мактабҳои фаъол нест."
+  },
+  "Школ по выбранному фильтру нет.": {
+    "en": "No schools match the selected filter.",
+    "tg": "Бо филтри интихобшуда мактаб ёфт нашуд."
+  },
+  "классов: {0}": {
+    "en": "classes: {0}",
+    "tg": "синфҳо: {0}"
+  },
+  "чем выше, тем больше нагрузка": {
+    "en": "the higher, the heavier the load",
+    "tg": "ҳарчи боло, бори кор зиёдтар"
+  },
+  "оценок: {0}": {
+    "en": "grades: {0}",
+    "tg": "баҳоҳо: {0}"
+  },
+  "доля оценок «4» и «5»": {
+    "en": "share of grades 4 and 5",
+    "tg": "ҳиссаи баҳоҳои «4» ва «5»"
+  },
+  "доля оценок не ниже «3»": {
+    "en": "share of grades 3 or higher",
+    "tg": "ҳиссаи баҳоҳо на пасттар аз «3»"
+  },
+  "болеют: {0}": {
+    "en": "sick: {0}",
+    "tg": "беморон: {0}"
+  },
+  "Данные заполнены не везде": {
+    "en": "Data is not filled in everywhere",
+    "tg": "Маълумот дар ҳама ҷо пур нашудааст"
+  },
+  "Без оценок за период: {0} из {3} школ, без отметок посещаемости: {1}, без учителей в системе: {2}. Такие школы не попадают в средние показатели — пустой журнал не считается плохой успеваемостью.": {
+    "en": "Without grades for the period: {0} of {3} schools; without attendance records: {1}; without teachers in the system: {2}. Such schools are left out of the averages — an empty journal is not counted as poor performance.",
+    "tg": "Бе баҳо дар давра: {0} аз {3} мактаб; бе қайди иштирок: {1}; бе муаллим дар система: {2}. Чунин мактабҳо ба нишондиҳандаҳои миёна дохил намешаванд — ҷадвали холӣ ҳамчун пешрафти суст ҳисоб намешавад."
+  },
+  "По областям": {
+    "en": "By region",
+    "tg": "Аз рӯи вилоятҳо"
+  },
+  "Школы, которым нужно внимание": {
+    "en": "Schools that need attention",
+    "tg": "Мактабҳое, ки диққат талаб мекунанд"
+  },
+  "За период нет школ с оценками.": {
+    "en": "No schools have grades for the period.",
+    "tg": "Дар давра мактабҳои дорои баҳо нест."
+  },
+  "Район или город": {
+    "en": "District or city",
+    "tg": "Ноҳия ё шаҳр"
+  },
+  "Районы": {
+    "en": "Districts",
+    "tg": "Ноҳияҳо"
+  },
+  "Сравнение районов": {
+    "en": "District comparison",
+    "tg": "Муқоисаи ноҳияҳо"
+  },
+  "Период: {0} — {1}. Чем зеленее ячейка, тем лучше показатель; для нагрузки и болезней — наоборот.": {
+    "en": "Period: {0} — {1}. The greener the cell, the better the indicator; for workload and illness it is the other way round.",
+    "tg": "Давра: {0} — {1}. Ҳарчи катак сабзтар, нишондиҳанда беҳтар; барои бори кор ва беморӣ баръакс."
+  },
+  "Выгрузить в Excel": {
+    "en": "Export to Excel",
+    "tg": "Ба Excel бор кардан"
+  },
+  "Не удалось загрузить данные. Попробуйте обновить страницу.": {
+    "en": "Could not load the data. Try refreshing the page.",
+    "tg": "Маълумот бор нашуд. Саҳифаро нав кунед."
+  },
+  "нет посещаемости": {
+    "en": "no attendance",
+    "tg": "қайди иштирок нест"
+  },
+  "нет учителей": {
+    "en": "no teachers",
+    "tg": "муаллим нест"
+  },
+  "Школа не заполнила: {0}": {
+    "en": "The school has not filled in: {0}",
+    "tg": "Мактаб пур накардааст: {0}"
+  },
+  "неполные": {
+    "en": "incomplete",
+    "tg": "нопурра"
+  },
+  "полные": {
+    "en": "complete",
+    "tg": "пурра"
+  },
+  "Период: {0} — {1}. Рейтинг строится по среднему баллу в процентах от шкалы школы; школы без оценок в рейтинг не попадают.": {
+    "en": "Period: {0} — {1}. The ranking is based on the average score as a percentage of the school's scale; schools without grades are not ranked.",
+    "tg": "Давра: {0} — {1}. Рейтинг аз рӯи баҳои миёна бо фоизи тарозуи мактаб сохта мешавад; мактабҳои бебаҳо ба рейтинг дохил намешаванд."
+  },
+  "школ: {0}": {
+    "en": "schools: {0}",
+    "tg": "мактабҳо: {0}"
+  },
+  "Найти школу по названию": {
+    "en": "Find a school by name",
+    "tg": "Ҷустуҷӯи мактаб аз рӯи ном"
+  },
+  "Таблица": {
+    "en": "Table",
+    "tg": "Ҷадвал"
+  },
+  "Не удалось загрузить школы. Попробуйте обновить страницу.": {
+    "en": "Could not load the schools. Try refreshing the page.",
+    "tg": "Мактабҳо бор нашуданд. Саҳифаро нав кунед."
+  },
+  "У {0} школ не указаны координаты — на карте их нет. Координаты школа задаёт в своих настройках.": {
+    "en": "{0} schools have no coordinates, so they are not on the map. A school sets its coordinates in its own settings.",
+    "tg": "Барои {0} мактаб координатаҳо нишон дода нашудаанд — дар харита нестанд. Координатаҳоро мактаб дар танзимоти худ мемонад."
+  },
+  "Не удалось сохранить. Попробуйте ещё раз.": {
+    "en": "Could not save. Please try again.",
+    "tg": "Захира нашуд. Бори дигар кӯшиш кунед."
+  },
+  "Изменения сохранены": {
+    "en": "Changes saved",
+    "tg": "Тағйирот захира шуд"
+  },
+  "Кто": {
+    "en": "Who",
+    "tg": "Кӣ"
+  },
+  "Организация": {
+    "en": "Organization",
+    "tg": "Ташкилот"
+  },
+  "Что видит": {
+    "en": "What they see",
+    "tg": "Чиро мебинад"
+  },
+  "Все школы страны": {
+    "en": "All schools in the country",
+    "tg": "Ҳамаи мактабҳои кишвар"
+  },
+  "Входил": {
+    "en": "Has signed in",
+    "tg": "Ворид шудааст"
+  },
+  "Ждёт, пока задаст пароль": {
+    "en": "Waiting for them to set a password",
+    "tg": "Интизори таъини парол"
+  },
+  "Отправить письмо ещё раз": {
+    "en": "Resend the email",
+    "tg": "Номаро дубора фиристодан"
+  },
+  "Отключить доступ? Человек сразу выйдет из системы.": {
+    "en": "Turn off access? The person will be signed out immediately.",
+    "tg": "Дастрасӣ хомӯш карда шавад? Шахс фавран аз система мебарояд."
+  },
+  "Включить доступ снова?": {
+    "en": "Turn access back on?",
+    "tg": "Дастрасӣ дубора фаъол карда шавад?"
+  },
+  "Включить": {
+    "en": "Turn on",
+    "tg": "Фаъол кардан"
+  },
+  "Министерство и районы": {
+    "en": "Ministry and districts",
+    "tg": "Вазорат ва ноҳияҳо"
+  },
+  "Наблюдатели видят сводную статистику школ своего охвата и ничего не меняют. Пароль человек задаёт сам по ссылке из письма.": {
+    "en": "Observers see summary statistics for the schools in their scope and change nothing. Each person sets their own password using the link in the email.",
+    "tg": "Нозирон омори умумии мактабҳои доираи худро мебинанд ва чизеро тағйир намедиҳанд. Паролро шахс худаш тавассути истиноди дар нома омада таъин мекунад."
+  },
+  "Добавить наблюдателя": {
+    "en": "Add an observer",
+    "tg": "Илова кардани нозир"
+  },
+  "Не удалось загрузить список. Попробуйте обновить страницу.": {
+    "en": "Could not load the list. Try refreshing the page.",
+    "tg": "Рӯйхат бор нашуд. Саҳифаро нав кунед."
+  },
+  "Наблюдателей пока нет": {
+    "en": "No observers yet",
+    "tg": "Ҳоло нозир нест"
+  },
+  "Новый наблюдатель": {
+    "en": "New observer",
+    "tg": "Нозири нав"
+  },
+  "Наблюдатель": {
+    "en": "Observer",
+    "tg": "Нозир"
+  },
+  "Создать и отправить приглашение": {
+    "en": "Create and send invitation",
+    "tg": "Сохтан ва фиристодани даъватнома"
+  },
+  "Email": {
+    "en": "Email",
+    "tg": "Почтаи электронӣ"
+  },
+  "На этот адрес придёт приглашение: человек сам придумает пароль.": {
+    "en": "An invitation will be sent to this address; the person will choose their own password.",
+    "tg": "Ба ин суроға даъватнома меояд: шахс паролро худаш меандешад."
+  },
+  "Укажите организацию": {
+    "en": "Enter the organization",
+    "tg": "Ташкилотро нависед"
+  },
+  "Министерство образования, Отдел образования района Ашт…": {
+    "en": "Ministry of Education, Education Department of Asht district…",
+    "tg": "Вазорати маориф, Шӯъбаи маорифи ноҳияи Ашт…"
+  },
+  "Какие области и районы видит": {
+    "en": "Which regions and districts they see",
+    "tg": "Кадом вилоят ва ноҳияҳоро мебинад"
+  },
+  "Отметьте область целиком или отдельные районы.": {
+    "en": "Tick a whole region or individual districts.",
+    "tg": "Вилоятро пурра ё ноҳияҳои алоҳидаро қайд кунед."
+  },
+  "Выберите хотя бы одну область или район": {
+    "en": "Choose at least one region or district",
+    "tg": "Ақаллан як вилоят ё ноҳияро интихоб кунед"
+  },
+  "К платформе": {
+    "en": "Back to the platform",
+    "tg": "Ба платформа"
+  },
+  "Кабинет наблюдателя": {
+    "en": "Observer workspace",
+    "tg": "Кабинети нозир"
+  },
+  "Школы вашего района": {
+    "en": "Schools in your district",
+    "tg": "Мактабҳои ноҳияи шумо"
+  },
+  "Статистика школ": {
+    "en": "School statistics",
+    "tg": "Омори мактабҳо"
+  },
+  "Разделы кабинета": {
+    "en": "Workspace sections",
+    "tg": "Бахшҳои кабинет"
+  },
   "Оценённых учеников": {
     "en": "Assessed students",
     "tg": "Хонандагони баҳогузоришуда"
@@ -9522,5 +9862,1633 @@
   "Отчёты": {
     "en": "Reports",
     "tg": "Ҳисоботҳо"
+  },
+  "90 % и выше": {
+    "en": "90 % and above",
+    "tg": "90 % ва аз он боло"
+  },
+  "75–89 %": {
+    "en": "75–89 %",
+    "tg": "75–89 %"
+  },
+  "60–74 %": {
+    "en": "60–74 %",
+    "tg": "60–74 %"
+  },
+  "Ниже 60 %": {
+    "en": "Below 60 %",
+    "tg": "Аз 60 % паст"
+  },
+  "Нет оценок": {
+    "en": "No grades",
+    "tg": "Баҳо нест"
+  },
+  "Проверить шкалу": {
+    "en": "Check the scale",
+    "tg": "Шкаларо санҷед"
+  },
+  "За период нет оценок и отметок посещаемости.": {
+    "en": "No grades or attendance marks for the period.",
+    "tg": "Дар давра баҳо ва аломати ҳузур нест."
+  },
+  "Школ нет.": {
+    "en": "No schools.",
+    "tg": "Мактаб нест."
+  },
+  "Нет данных для сравнения.": {
+    "en": "No data to compare.",
+    "tg": "Маълумот барои муқоиса нест."
+  },
+  "Неделя с": {
+    "en": "Week of",
+    "tg": "Ҳафта аз"
+  },
+  "Проверьте шкалу оценок у школ: {0}": {
+    "en": "Check the grading scale in {0} schools",
+    "tg": "Шкалаи баҳогузорӣ дар {0} мактаб санҷида шавад"
+  },
+  "Динамика по неделям": {
+    "en": "Weekly trend",
+    "tg": "Динамикаи ҳафтаина"
+  },
+  "в процентах": {
+    "en": "in percent",
+    "tg": "бо фоиз"
+  },
+  "Школы по среднему баллу": {
+    "en": "Schools by average grade",
+    "tg": "Мактабҳо аз рӯи баҳои миёна"
+  },
+  "Школы района": {
+    "en": "Schools of the district",
+    "tg": "Мактабҳои ноҳия"
+  },
+  "Районы и города": {
+    "en": "Districts and cities",
+    "tg": "Ноҳияҳо ва шаҳрҳо"
+  },
+  "Области": {
+    "en": "Regions",
+    "tg": "Вилоятҳо"
+  },
+  "Карта школ": {
+    "en": "Schools map",
+    "tg": "Харитаи мактабҳо"
+  },
+  "Цвет метки — средний балл: красный — низкий, зелёный — высокий, серый — нет оценок, фиолетовый — проверить шкалу. На карте школ: {0} из {1}": {
+    "en": "Marker colour is the average grade: red is low, green is high, grey means no grades, purple means check the scale. Schools on the map: {0} of {1}",
+    "tg": "Ранги нишона — баҳои миёна: сурх — паст, сабз — баланд, хокистарӣ — баҳо нест, бунафш — шкаларо санҷед. Мактабҳо дар харита: {0} аз {1}"
+  },
+  "У школ выборки не заданы координаты, поэтому карту построить нельзя. Координаты школа указывает в настройках.": {
+    "en": "The selected schools have no coordinates, so the map cannot be drawn. A school sets its coordinates in settings.",
+    "tg": "Мактабҳои интихобшуда координата надоранд, барои ҳамин харита сохта намешавад. Координатаро мактаб дар танзимот нишон медиҳад."
+  },
+  "Оценки выше шкалы школы: проверьте шкалу": {
+    "en": "Grades are above the school scale: check the scale",
+    "tg": "Баҳоҳо аз шкалаи мактаб болотаранд: шкаларо санҷед"
+  },
+  "По {0} оценкам за период": {
+    "en": "Based on {0} grades for the period",
+    "tg": "Аз рӯи {0} баҳо дар давра"
+  },
+  "Нет данных: за период не было оценок": {
+    "en": "No data: there were no grades in the period",
+    "tg": "Маълумот нест: дар давра баҳо набуд"
+  },
+  "По {0} отметкам посещаемости за период": {
+    "en": "Based on {0} attendance marks for the period",
+    "tg": "Аз рӯи {0} аломати ҳузур дар давра"
+  },
+  "Нет данных: за период не было отметок посещаемости": {
+    "en": "No data: there were no attendance marks in the period",
+    "tg": "Маълумот нест: дар давра аломати ҳузур набуд"
+  },
+  "Место в рейтинге по среднему баллу среди школ этой выборки. Школы без оценок места не получают.": {
+    "en": "Place in the ranking by average grade among the schools of this selection. Schools without grades get no place.",
+    "tg": "Ҷой дар рейтинг аз рӯи баҳои миёна дар байни мактабҳои ин интихоб. Мактабҳои бе баҳо ҷой намегиранд."
+  },
+  "Название школы так, как её завёл владелец платформы.": {
+    "en": "The school name as entered by the platform owner.",
+    "tg": "Номи мактаб, чунон ки соҳиби платформа ворид кардааст."
+  },
+  "Область, к которой школа привязана в справочнике регионов.": {
+    "en": "The region the school is linked to in the regions directory.",
+    "tg": "Вилояте, ки мактаб дар феҳристи минтақаҳо ба он васл шудааст."
+  },
+  "Район или город, к которому школа привязана в справочнике регионов. «Не указан» — школе ещё не назначен район.": {
+    "en": "The district or city the school is linked to in the regions directory. \"Not specified\" means no district has been assigned to the school yet.",
+    "tg": "Ноҳия ё шаҳре, ки мактаб дар феҳристи минтақаҳо ба он васл шудааст. «Нишон дода нашудааст» маънои онро дорад, ки ба мактаб ҳанӯз ноҳия таъин нашудааст."
+  },
+  "Сколько действующих школ входит в эту строку. Демонстрационные школы не считаются.": {
+    "en": "How many active schools are in this row. Demo schools are not counted.",
+    "tg": "Дар ин сатр чанд мактаби фаъол ҳаст. Мактабҳои намоишӣ ҳисоб карда намешаванд."
+  },
+  "Ученики со статусом «учится» на сегодняшний день: архивные и временно не посещающие не входят.": {
+    "en": "Students with the \"studying\" status as of today: archived and temporarily absent students are not included.",
+    "tg": "Хонандагони дорои мақоми «таҳсил мекунад» то имрӯз: бойгонишуда ва муваққатан наомадагон дохил намешаванд."
+  },
+  "Действующие учителя, заведённые в системе. Если школа не внесла учителей, здесь будет 0 и нагрузку посчитать нельзя.": {
+    "en": "Active teachers entered in the system. If the school has not entered its teachers, this is 0 and the workload cannot be calculated.",
+    "tg": "Омӯзгорони фаъоле, ки дар система ворид шудаанд. Агар мактаб омӯзгоронро ворид накарда бошад, ин ҷо 0 мешавад ва сарбориро ҳисоб кардан мумкин нест."
+  },
+  "Число учеников, делённое на число учителей. Чем выше, тем больше нагрузка на одного учителя. Если учителей в системе нет, стоит прочерк.": {
+    "en": "The number of students divided by the number of teachers. The higher it is, the heavier the load on one teacher. A dash means there are no teachers in the system.",
+    "tg": "Шумораи хонандагон тақсим ба шумораи омӯзгорон. Ҳар қадар баландтар бошад, сарбории як омӯзгор зиёдтар аст. Хат маънои онро дорад, ки дар система омӯзгор нест."
+  },
+  "Учеников: {0}, учителей: {1}": {
+    "en": "Students: {0}, teachers: {1}",
+    "tg": "Хонандагон: {0}, омӯзгорон: {1}"
+  },
+  "Средняя оценка за период в процентах от максимума шкалы школы (5 или 10 баллов): 100 % — все оценки наивысшие. Так школы с разными шкалами можно сравнивать. Считается по всем оценкам, поставленным за выбранный период.": {
+    "en": "The average grade for the period as a percentage of the maximum of the school scale (5 or 10 points): 100 % means all grades are the highest. This makes schools with different scales comparable. Calculated from all grades given in the selected period.",
+    "tg": "Баҳои миёна дар давра ба фоизи ҳадди аксари шкалаи мактаб (5 ё 10 бал): 100 % — ҳама баҳоҳо баландтаринанд. Бо ин усул мактабҳои дорои шкалаҳои гуногунро муқоиса кардан мумкин аст. Аз рӯи ҳамаи баҳоҳои дар давраи интихобшуда гузошташуда ҳисоб карда мешавад."
+  },
+  "Доля оценок «хорошо» и «отлично» среди всех оценок за период: 4 и 5 по пятибалльной шкале, 7 и выше по десятибалльной.": {
+    "en": "The share of \"good\" and \"excellent\" grades among all grades for the period: 4 and 5 on the five-point scale, 7 and above on the ten-point scale.",
+    "tg": "Ҳиссаи баҳоҳои «хуб» ва «аъло» дар байни ҳамаи баҳоҳои давра: 4 ва 5 дар шкалаи панҷбалла, 7 ва болотар дар шкалаи даҳбалла."
+  },
+  "Доля оценок не ниже «удовлетворительно» среди всех оценок за период: 3 и выше по пятибалльной шкале, 4 и выше по десятибалльной.": {
+    "en": "The share of grades at or above \"satisfactory\" among all grades for the period: 3 and above on the five-point scale, 4 and above on the ten-point scale.",
+    "tg": "Ҳиссаи баҳоҳои на пасттар аз «қаноатбахш» дар байни ҳамаи баҳоҳои давра: 3 ва болотар дар шкалаи панҷбалла, 4 ва болотар дар шкалаи даҳбалла."
+  },
+  "Доля отметок «присутствовал» среди всех отметок посещаемости за период. Каникулы и отпуска в расчёт не входят.": {
+    "en": "The share of \"present\" marks among all attendance marks for the period. Holidays and leave are not counted.",
+    "tg": "Ҳиссаи аломатҳои «ҳозир» дар байни ҳамаи аломатҳои ҳузур дар давра. Таътилҳо ва рухсатӣ ҳисоб карда намешаванд."
+  },
+  "Доля отметок «болеет» среди всех отметок посещаемости за период (присутствовал, отсутствовал, болеет). Чем меньше, тем лучше.": {
+    "en": "The share of \"sick\" marks among all attendance marks for the period (present, absent, sick). The lower, the better.",
+    "tg": "Ҳиссаи аломатҳои «бемор» дар байни ҳамаи аломатҳои ҳузур дар давра (ҳозир, ғоиб, бемор). Ҳар қадар камтар, ҳамон қадар беҳтар."
+  },
+  "Заполнила ли школа оценки, посещаемость и учителей за период. «Неполные» значит, что чего-то нет: такая школа не попадает в средние показатели.": {
+    "en": "Whether the school has entered grades, attendance and teachers for the period. \"Incomplete\" means something is missing: such a school is left out of the averages.",
+    "tg": "Оё мактаб баҳо, ҳузур ва омӯзгоронро барои давра ворид кардааст. «Нопурра» маънои онро дорад, ки чизе намерасад: чунин мактаб ба нишондиҳандаҳои миёна дохил намешавад."
+  },
+  "Итоги по каждой области вашего охвата за выбранный период.": {
+    "en": "Totals for each region in your scope for the selected period.",
+    "tg": "Натиҷаҳо барои ҳар вилояти доираи шумо дар давраи интихобшуда."
+  },
+  "Строка области складывается из всех её школ: числа суммируются, а проценты считаются по общему числу оценок и отметок, а не как среднее из средних. Поэтому большая школа влияет на область сильнее маленькой. Школы, у которых за период нет оценок или посещаемости, в эти проценты не входят.": {
+    "en": "A region row is made up of all its schools: numbers are added up, and percentages are calculated from the total number of grades and marks, not as an average of averages. So a large school affects the region more than a small one. Schools with no grades or attendance in the period are left out of these percentages.",
+    "tg": "Сатри вилоят аз ҳамаи мактабҳои он ҷамъ мешавад: рақамҳо ҷамъ карда мешаванд, фоизҳо аз рӯи шумораи умумии баҳоҳо ва аломатҳо ҳисоб мешаванд, на ҳамчун миёнаи миёнаҳо. Аз ин рӯ мактаби калон ба вилоят беш аз мактаби хурд таъсир мерасонад. Мактабҳое, ки дар давра баҳо ё ҳузур надоранд, ба ин фоизҳо дохил намешаванд."
+  },
+  "Сравнение районов и городов выбранного охвата: одна строка на район или город.": {
+    "en": "Comparison of the districts and cities in the selected scope: one row per district or city.",
+    "tg": "Муқоисаи ноҳияҳо ва шаҳрҳои доираи интихобшуда: як сатр барои як ноҳия ё шаҳр."
+  },
+  "Правила те же, что и для областей: суммы по школам района, а проценты считаются по общему числу оценок и отметок. Цвет ячейки показывает место значения между слабым (красный) и сильным (зелёный); для нагрузки на учителя и доли болеющих наоборот: чем меньше, тем лучше.": {
+    "en": "The same rules as for regions: sums over the district schools, and percentages are calculated from the total number of grades and marks. The cell colour shows where the value sits between weak (red) and strong (green); for teacher load and the share of sick students it is the other way round: the lower, the better.",
+    "tg": "Қоидаҳо ҳамон ки барои вилоятҳо: ҷамъи мактабҳои ноҳия, фоизҳо аз рӯи шумораи умумии баҳоҳо ва аломатҳо ҳисоб мешаванд. Ранги ҳуҷайра мавқеи қиматро байни суст (сурх) ва қавӣ (сабз) нишон медиҳад; барои сарбории омӯзгор ва ҳиссаи бемор баръакс: ҳар қадар камтар, ҳамон қадар беҳтар."
+  },
+  "Все школы выбранного охвата с рейтингом по среднему баллу.": {
+    "en": "All schools in the selected scope with a ranking by average grade.",
+    "tg": "Ҳамаи мактабҳои доираи интихобшуда бо рейтинг аз рӯи баҳои миёна."
+  },
+  "Место определяется по среднему баллу в процентах от шкалы школы, при равенстве по качеству знаний. Школы без оценок за период места не получают. Колонка «Данные» показывает, чего школа не заполнила.": {
+    "en": "The place is determined by the average grade as a percentage of the school scale, and by knowledge quality when tied. Schools without grades in the period get no place. The \"Data\" column shows what the school has not filled in.",
+    "tg": "Ҷой аз рӯи баҳои миёна ба фоизи шкалаи мактаб муайян карда мешавад, дар ҳолати баробарӣ аз рӯи сифати дониш. Мактабҳои бе баҳо дар давра ҷой намегиранд. Сутуни «Маълумот» нишон медиҳад, ки мактаб чиро пур накардааст."
+  },
+  "Пять школ с самым низким средним баллом за период.": {
+    "en": "The five schools with the lowest average grade for the period.",
+    "tg": "Панҷ мактаб бо пасттарин баҳои миёна дар давра."
+  },
+  "Показываются только школы, у которых есть оценки: школа без оценок не считается слабой, она просто не заполнила журнал. Средний балл считается так же, как в таблицах: в процентах от шкалы школы.": {
+    "en": "Only schools that have grades are shown: a school without grades is not considered weak, it simply has not filled in its register. The average grade is calculated the same way as in the tables: as a percentage of the school scale.",
+    "tg": "Танҳо мактабҳое нишон дода мешаванд, ки баҳо доранд: мактаби бе баҳо заиф ҳисоб намешавад, он танҳо журналро пур накардааст. Баҳои миёна мисли ҷадвалҳо ҳисоб мешавад: ба фоизи шкалаи мактаб."
+  },
+  "Сравнение классов школы за выбранный период: контингент, отметки и охват оцениванием по каждому классу.": {
+    "en": "Comparison of the school classes for the selected period: enrolment, marks and assessment coverage for each class.",
+    "tg": "Муқоисаи синфҳои мактаб дар давраи интихобшуда: таркиби хонандагон, баҳоҳо ва фарогирии баҳогузорӣ барои ҳар синф."
+  },
+  "Показатели считаются по текущим отметкам журнала за период, по шкале и порогам из фильтров. Ученик с несколькими низкими отметками учитывается один раз. Классы без отметок идут последними и в средний балл не входят.": {
+    "en": "Figures are calculated from current register marks for the period, using the scale and thresholds from the filters. A student with several low marks is counted once. Classes without marks come last and are not included in the average grade.",
+    "tg": "Нишондиҳандаҳо аз рӯи баҳоҳои ҷории журнал дар давра, бо шкала ва ҳадҳо аз филтрҳо ҳисоб мешаванд. Хонандае, ки якчанд баҳои паст дорад, як маротиба ҳисоб карда мешавад. Синфҳои бе баҳо охир меоянд ва ба баҳои миёна дохил намешаванд."
+  },
+  "Карта, где видно, по каким предметам каких классов отметок мало или совсем нет.": {
+    "en": "A map showing which subjects of which classes have few marks or none at all.",
+    "tg": "Харита, ки нишон медиҳад, дар кадом фанҳои кадом синфҳо баҳо кам аст ё умуман нест."
+  },
+  "В ячейке доля учеников класса, у которых по предмету есть хотя бы одна отметка за период. Серый цвет: предмета нет в расписании класса, основания для расчёта нет. Красный: отметки есть меньше чем у половины учеников.": {
+    "en": "The cell shows the share of students in the class who have at least one mark in the subject during the period. Grey means the subject is not in the class schedule, so there is nothing to calculate. Red means fewer than half of the students have marks.",
+    "tg": "Дар ҳуҷайра ҳиссаи хонандагони синф нишон дода мешавад, ки дар фан дар давра ақаллан як баҳо доранд. Хокистарӣ: фан дар ҷадвали синф нест, асос барои ҳисоб вуҷуд надорад. Сурх: баҳо камтар аз нисфи хонандагон дорад."
+  },
+  "Контрольные и экзаменационные отметки по предметам за период.": {
+    "en": "Control and exam marks by subject for the period.",
+    "tg": "Баҳоҳои назоратӣ ва имтиҳонӣ аз рӯи фанҳо дар давра."
+  },
+  "Берутся только записи типов «контрольная» и «экзамен». Это текущие отметки журнала, а не государственная аттестация. Средний балл — среднее арифметическое этих отметок.": {
+    "en": "Only records of the \"control\" and \"exam\" types are taken. These are current register marks, not state certification. The average grade is the arithmetic mean of these marks.",
+    "tg": "Танҳо сабтҳои навъи «назоратӣ» ва «имтиҳон» гирифта мешаванд. Инҳо баҳоҳои ҷории журналанд, на аттестатсияи давлатӣ. Баҳои миёна — миёнаи арифметикии ин баҳоҳост."
+  },
+  "Ученики, которым может понадобиться помощь, и по каким предметам.": {
+    "en": "Students who may need help, and in which subjects.",
+    "tg": "Хонандагоне, ки шояд ба кӯмак ниёз дошта бошанд, ва дар кадом фанҳо."
+  },
+  "В список попадает ученик, у которого есть хотя бы одно основание: низкая текущая отметка, нет ни одной отметки по предмету из расписания или минимум 3 дня отсутствия без уточнения причины. Сначала идут ученики с большим числом низких отметок.": {
+    "en": "A student is listed if at least one of these applies: a low current mark, no mark at all in a subject from the schedule, or at least 3 days of absence without a stated reason. Students with more low marks come first.",
+    "tg": "Хонанда ба рӯйхат меафтад, агар ақаллан яке аз асосҳо бошад: баҳои ҷории паст, набудани ягон баҳо дар фани ҷадвал ё ақаллан 3 рӯзи ғоиб бе нишон додани сабаб. Аввал хонандагон бо шумораи бештари баҳои паст меоянд."
+  },
+  "Посещаемость по дням: сколько учеников отмечено присутствующими, отсутствующими, больными и в отпуске.": {
+    "en": "Attendance by day: how many students are marked present, absent, sick or on leave.",
+    "tg": "Ҳузур аз рӯи рӯзҳо: чанд хонанда ҳозир, ғоиб, бемор ё дар рухсатӣ қайд шудааст."
+  },
+  "Считаются записи посещаемости за каждый день периода: одна запись на ученика в день. Дни без записей в таблицу не попадают. Это зарегистрированная посещаемость: если класс не отмечен, дня здесь нет.": {
+    "en": "Attendance records for each day of the period are counted: one record per student per day. Days without records do not appear in the table. This is registered attendance: if a class is not marked, the day is not here.",
+    "tg": "Сабтҳои ҳузур барои ҳар рӯзи давра ҳисоб карда мешаванд: як сабт барои як хонанда дар як рӯз. Рӯзҳои бе сабт ба ҷадвал намеафтанд. Ин ҳузури сабтшуда аст: агар синф қайд нашуда бошад, рӯз дар ин ҷо нест."
+  },
+  "Охват оцениванием по каждой паре «класс — предмет» из текущего расписания.": {
+    "en": "Assessment coverage for each \"class — subject\" pair from the current schedule.",
+    "tg": "Фарогирии баҳогузорӣ барои ҳар ҷуфти «синф — фан» аз ҷадвали ҷорӣ."
+  },
+  "Из всех пар «ученик — предмет» по расписанию берутся те, где за период есть хотя бы одна отметка. Охват — их доля. Он не показывает, проведены ли уроки и заполнен ли журнал полностью.": {
+    "en": "From all \"student — subject\" pairs in the schedule, those with at least one mark in the period are taken. Coverage is their share. It does not show whether lessons were held or whether the register is completely filled in.",
+    "tg": "Аз ҳамаи ҷуфтҳои «хонанда — фан» аз рӯи ҷадвал онҳое гирифта мешаванд, ки дар давра ақаллан як баҳо доранд. Фарогирӣ — ҳиссаи онҳост. Он нишон намедиҳад, ки дарсҳо гузаштаанд ё не ва журнал пурра пур шудааст ё не."
+  },
+  "Недельная нагрузка учителей по текущему расписанию и сколько оценок и заданий они внесли.": {
+    "en": "Weekly teacher workload from the current schedule, and how many grades and assignments they entered.",
+    "tg": "Сарбории ҳафтаинаи омӯзгорон аз рӯи ҷадвали ҷорӣ ва чанд баҳо ва вазифа ворид кардаанд."
+  },
+  "Уроки и минуты берутся из недельного расписания (записи с неверным временем не считаются). Оценки и домашние задания — записи в системе за период: это не фактические часы и не оценка качества работы учителя.": {
+    "en": "Lessons and minutes come from the weekly schedule (records with an invalid time are not counted). Grades and homework are records in the system for the period: these are not actual hours and not an assessment of a teacher's work.",
+    "tg": "Дарсҳо ва дақиқаҳо аз ҷадвали ҳафтаина гирифта мешаванд (сабтҳои бо вақти нодуруст ҳисоб карда намешаванд). Баҳоҳо ва вазифаҳои хонагӣ — сабтҳо дар система барои давра: инҳо соатҳои воқеӣ нестанд ва баҳогузории сифати кори омӯзгор низ нест."
+  },
+  "Какие официальные отчёты платформа не формирует и почему.": {
+    "en": "Which official reports the platform does not produce, and why.",
+    "tg": "Кадом ҳисоботҳои расмиро платформа ташкил намекунад ва чаро."
+  },
+  "Для этих отчётов в системе нет источника данных, поэтому их показатели не выдумываются и не подменяются средними текущих отметок.": {
+    "en": "There is no data source in the system for these reports, so their figures are not made up and are not replaced with averages of current marks.",
+    "tg": "Барои ин ҳисоботҳо дар система манбаи маълумот нест, бинобар ин нишондиҳандаҳои онҳо тарроҳӣ намешаванд ва бо миёнаи баҳоҳои ҷорӣ иваз карда намешаванд."
+  },
+  "Пар «ученик — предмет» с отметкой: {0} из {1}": {
+    "en": "Pairs \"student — subject\" with a mark: {0} of {1}",
+    "tg": "Ҷуфтҳои «хонанда — фан» бо баҳо: {0} аз {1}"
+  },
+  "Сколько отметок поставлено в журнал за выбранный период. Это записи журнала, а не итоговые оценки.": {
+    "en": "How many marks were entered in the register for the selected period. These are register records, not final grades.",
+    "tg": "Дар давраи интихобшуда чанд баҳо ба журнал гузошта шудааст. Инҳо сабтҳои журналанд, на баҳоҳои хотимавӣ."
+  },
+  "Среднее арифметическое текущих отметок за период. Считается по выбранной шкале анализа; пока шкала не выбрана, средний балл не показывается.": {
+    "en": "The arithmetic mean of current marks for the period. Calculated on the selected analysis scale; until a scale is chosen, the average grade is not shown.",
+    "tg": "Миёнаи арифметикии баҳоҳои ҷорӣ дар давра. Аз рӯи шкалаи таҳлили интихобшуда ҳисоб мешавад; то интихоби шкала баҳои миёна нишон дода намешавад."
+  },
+  "По {0} отметкам": {
+    "en": "Based on {0} marks",
+    "tg": "Аз рӯи {0} баҳо"
+  },
+  "Отметки ниже порога положительной оценки из фильтров отчёта. Шкала и пороги задаются явно.": {
+    "en": "Marks below the pass threshold from the report filters. The scale and thresholds are set explicitly.",
+    "tg": "Баҳоҳои аз ҳади баҳои мусбат аз филтрҳои ҳисобот паст. Шкала ва ҳадҳо ошкоро муайян карда мешаванд."
+  },
+  "Доля пар «ученик — предмет» из текущего расписания, по которым за период есть хотя бы одна отметка. Это не заполненность журнала и не доказательство проведённых уроков.": {
+    "en": "The share of \"student — subject\" pairs from the current schedule that have at least one mark in the period. It is not how completely the register is filled in, and not proof that lessons took place.",
+    "tg": "Ҳиссаи ҷуфтҳои «хонанда — фан» аз ҷадвали ҷорӣ, ки дар давра ақаллан як баҳо доранд. Ин пурраии журнал нест ва далели гузаштани дарсҳо низ нест."
+  },
+  "Сколько учеников сейчас числится в классе.": {
+    "en": "How many students are currently enrolled in the class.",
+    "tg": "Ҳоло дар синф чанд хонанда номнавис шудааст."
+  },
+  "Сколько учеников класса получили хотя бы одну отметку за период. Показывается, когда выбрана шкала анализа.": {
+    "en": "How many students in the class received at least one mark in the period. Shown when an analysis scale is selected.",
+    "tg": "Чанд хонандаи синф дар давра ақаллан як баҳо гирифтааст. Вақте нишон дода мешавад, ки шкалаи таҳлил интихоб шуда бошад."
+  },
+  "Сколько учеников имеют хотя бы одну низкую отметку. Ученик с несколькими низкими отметками учитывается один раз.": {
+    "en": "How many students have at least one low mark. A student with several low marks is counted once.",
+    "tg": "Чанд хонанда ақаллан як баҳои паст дорад. Хонандае, ки якчанд баҳои паст дорад, як маротиба ҳисоб карда мешавад."
+  },
+  "Ученики с низкими отметками, делённые на оценённых учеников класса, в процентах.": {
+    "en": "Students with low marks divided by the assessed students of the class, in percent.",
+    "tg": "Хонандагони дорои баҳои паст тақсим ба хонандагони баҳогузоришудаи синф, ба фоиз."
+  },
+  "Среднее арифметическое контрольных и экзаменационных отметок по предмету за период.": {
+    "en": "The arithmetic mean of control and exam marks in the subject for the period.",
+    "tg": "Миёнаи арифметикии баҳоҳои назоратӣ ва имтиҳонӣ аз фан дар давра."
+  },
+  "Количество отметок не ниже порога качества знаний из фильтров отчёта.": {
+    "en": "The number of marks at or above the knowledge quality threshold from the report filters.",
+    "tg": "Шумораи баҳоҳои на пасттар аз ҳади сифати дониш аз филтрҳои ҳисобот."
+  },
+  "Классный руководитель класса, в котором учится ученик.": {
+    "en": "The homeroom teacher of the class the student attends.",
+    "tg": "Роҳбари синфи хонанда."
+  },
+  "По каким предметам нужна помощь: средний балл по предмету и даты низких отметок.": {
+    "en": "Which subjects need help: the average mark in the subject and the dates of low marks.",
+    "tg": "Дар кадом фанҳо кӯмак лозим аст: баҳои миёна дар фан ва санаҳои баҳоҳои паст."
+  },
+  "Предметы, по которым у ученика есть низкие отметки за период.": {
+    "en": "Subjects in which the student has low marks during the period.",
+    "tg": "Фанҳое, ки хонанда дар давра баҳои паст дорад."
+  },
+  "Предметы текущего расписания, по которым у ученика нет ни одной отметки за период.": {
+    "en": "Subjects from the current schedule in which the student has no marks at all during the period.",
+    "tg": "Фанҳои ҷадвали ҷорӣ, ки хонанда дар давра ягон баҳо надорад."
+  },
+  "Сколько дней ученик отмечен «отсутствует» без причины (не болезнь и не отпуск). От трёх дней — основание для внимания.": {
+    "en": "How many days the student is marked \"absent\" without a reason (not illness and not leave). Three days or more is a reason to pay attention.",
+    "tg": "Чанд рӯз хонанда бе сабаб «ғоиб» қайд шудааст (на бемор ва на рухсатӣ). Аз се рӯз сар карда — асос барои диққат."
+  },
+  "Дата последней отметки ученика за период.": {
+    "en": "The date of the student's last mark in the period.",
+    "tg": "Санаи охирин баҳои хонанда дар давра."
+  },
+  "Сколько учеников отмечено «присутствует» в этот день.": {
+    "en": "How many students are marked \"present\" on this day.",
+    "tg": "Чанд хонанда дар ин рӯз «ҳозир» қайд шудааст."
+  },
+  "Сколько учеников отмечено «отсутствует» без указания причины.": {
+    "en": "How many students are marked \"absent\" with no reason given.",
+    "tg": "Чанд хонанда бе нишон додани сабаб «ғоиб» қайд шудааст."
+  },
+  "Сколько учеников отмечено «болеет».": {
+    "en": "How many students are marked \"sick\".",
+    "tg": "Чанд хонанда «бемор» қайд шудааст."
+  },
+  "Сколько учеников отмечено «отпуск» или «каникулы».": {
+    "en": "How many students are marked \"leave\" or \"holiday\".",
+    "tg": "Чанд хонанда «рухсатӣ» ё «таътил» қайд шудааст."
+  },
+  "Всего отметок посещаемости за день: от них считаются проценты.": {
+    "en": "The total attendance marks for the day: percentages are calculated from them.",
+    "tg": "Ҳамаи аломатҳои ҳузур дар рӯз: фоизҳо аз онҳо ҳисоб мешаванд."
+  },
+  "Сколько пар «ученик — предмет» имеют хотя бы одну отметку за период.": {
+    "en": "How many \"student — subject\" pairs have at least one mark in the period.",
+    "tg": "Чанд ҷуфти «хонанда — фан» дар давра ақаллан як баҳо дорад."
+  },
+  "Сколько пар «ученик — предмет» должно быть по текущему расписанию: учеников класса, умноженных на предметы в расписании.": {
+    "en": "How many \"student — subject\" pairs there should be according to the current schedule: the students of the class multiplied by the subjects in the schedule.",
+    "tg": "Чанд ҷуфти «хонанда — фан» аз рӯи ҷадвали ҷорӣ бояд бошад: хонандагони синф зарби фанҳои ҷадвал."
+  },
+  "Сколько уроков стоит у учителя в недельном расписании. Записи с неверным временем не считаются.": {
+    "en": "How many lessons the teacher has in the weekly schedule. Records with an invalid time are not counted.",
+    "tg": "Омӯзгор дар ҷадвали ҳафтаина чанд дарс дорад. Сабтҳои бо вақти нодуруст ҳисоб карда намешаванд."
+  },
+  "Суммарная длительность этих уроков за неделю. Это плановая нагрузка, а не фактически проведённые часы.": {
+    "en": "The total length of these lessons per week. This is the planned load, not the hours actually taught.",
+    "tg": "Давомнокии умумии ин дарсҳо дар як ҳафта. Ин сарбории банақшагирифташуда аст, на соатҳои воқеан гузашта."
+  },
+  "В скольких разных классах у учителя есть уроки по расписанию.": {
+    "en": "In how many different classes the teacher has lessons in the schedule.",
+    "tg": "Омӯзгор дар чанд синфи гуногун дар ҷадвал дарс дорад."
+  },
+  "Сколько оценок внёс учитель за выбранный период.": {
+    "en": "How many grades the teacher entered in the selected period.",
+    "tg": "Омӯзгор дар давраи интихобшуда чанд баҳо ворид кардааст."
+  },
+  "В скольких разных днях выбранного периода учитель вносил оценки.": {
+    "en": "On how many different days of the selected period the teacher entered grades.",
+    "tg": "Омӯзгор дар чанд рӯзи гуногуни давраи интихобшуда баҳо ворид кардааст."
+  },
+  "Сколько домашних заданий создал учитель со сроком сдачи в выбранном периоде.": {
+    "en": "How many homework assignments the teacher created with a due date in the selected period.",
+    "tg": "Омӯзгор чанд вазифаи хонагиро бо мӯҳлати супориш дар давраи интихобшуда сохтааст."
+  },
+  "Как считается": {
+    "en": "How it is calculated",
+    "tg": "Чӣ тавр ҳисоб мешавад"
+  },
+  "В этих школах есть оценки выше максимума шкалы (например, 8 при пятибалльной). Эти оценки не входят в средние показатели, пока не исправят шкалу школы: владелец платформы меняет её в настройках школы (раздел «Школы»).": {
+    "en": "These schools have grades above the maximum of their scale (for example, 8 on a five-point scale). Those grades are left out of the averages until the school scale is corrected: the platform owner changes it in the school settings (the \"Schools\" section).",
+    "tg": "Дар ин мактабҳо баҳоҳо аз ҳадди аксари шкала зиёданд (масалан, 8 дар шкалаи панҷбалла). То ислоҳи шкалаи мактаб ин баҳоҳо ба нишондиҳандаҳои миёна дохил намешаванд: соҳиби платформа онро дар танзимоти мактаб (бахши «Мактабҳо») иваз мекунад."
+  },
+  "Оценок выше максимума шкалы: {0}. В средние показатели они не входят, пока шкалу школы не исправят.": {
+    "en": "Grades above the scale maximum: {0}. They are left out of the averages until the school scale is corrected.",
+    "tg": "Баҳоҳои аз ҳадди аксари шкала зиёд: {0}. То ислоҳи шкалаи мактаб онҳо ба нишондиҳандаҳои миёна дохил намешаванд."
+  },
+  "Оценки не учтены: они выше максимума шкалы школы ({0})": {
+    "en": "Grades not counted: they are above the school scale maximum ({0})",
+    "tg": "Баҳоҳо ҳисоб нашудаанд: онҳо аз ҳадди аксари шкалаи мактаб зиёданд ({0})"
+  },
+  "ДАТЫ УРОКОВ": {
+    "en": "LESSON DATES",
+    "tg": "САНАҲОИ ДАРСҲО"
+  },
+  "С даты": {
+    "en": "From date",
+    "tg": "Аз сана"
+  },
+  "По дату": {
+    "en": "To date",
+    "tg": "То сана"
+  },
+  "Показаны уроки только за выбранные даты. Средний балл и оценка за четверть считаются по всей четверти.": {
+    "en": "Only lessons in the selected dates are shown. The average and the term grade are calculated for the whole term.",
+    "tg": "Танҳо дарсҳои санаҳои интихобшуда нишон дода мешаванд. Баҳои миёна ва баҳои чоряк барои тамоми чоряк ҳисоб карда мешаванд."
+  },
+  "Сканировать QR-код с карточки": {
+    "en": "Scan the QR code from your card",
+    "tg": "Рамзи QR-и кортро скан кунед"
+  },
+  "Этот браузер не умеет открывать камеру на странице. Наведите камеру телефона на код: откроется ваша личная ссылка.": {
+    "en": "This browser cannot open the camera on the page. Point your phone's camera at the code: your personal link will open.",
+    "tg": "Ин браузер камераро дар саҳифа кушода наметавонад. Камераи телефонро ба рамз равона кунед: истиноди шахсии шумо кушода мешавад."
+  },
+  "Нет доступа к камере. Разрешите её для сайта в настройках браузера или наведите камеру телефона на код.": {
+    "en": "No access to the camera. Allow it for this site in your browser settings, or point your phone's camera at the code.",
+    "tg": "Дастрасӣ ба камера нест. Онро барои сайт дар танзимоти браузер иҷозат диҳед ё камераи телефонро ба рамз равона кунед."
+  },
+  "Камера не найдена. Наведите камеру телефона на код или войдите по логину и паролю.": {
+    "en": "No camera found. Point your phone's camera at the code or sign in with your username and password.",
+    "tg": "Камера ёфт нашуд. Камераи телефонро ба рамз равона кунед ё бо логин ва парол ворид шавед."
+  },
+  "Не удалось включить камеру. Попробуйте ещё раз или наведите камеру телефона на код.": {
+    "en": "Could not turn on the camera. Try again or point your phone's camera at the code.",
+    "tg": "Камераро фаъол кардан муяссар нашуд. Бори дигар кӯшиш кунед ё камераи телефонро ба рамз равона кунед."
+  },
+  "Вход по QR-коду": {
+    "en": "Sign in with a QR code",
+    "tg": "Воридшавӣ бо рамзи QR"
+  },
+  "Поднесите QR-код с вашей карточки к камере. Код читается в самом браузере, видео никуда не отправляется.": {
+    "en": "Hold the QR code from your card up to the camera. The code is read in the browser itself; the video is not sent anywhere.",
+    "tg": "Рамзи QR-и корти худро ба камера наздик кунед. Рамз дар худи браузер хонда мешавад, видео ба ҷое фиристода намешавад."
+  },
+  "Попробовать ещё раз": {
+    "en": "Try again",
+    "tg": "Бори дигар кӯшиш кардан"
+  },
+  "Камера для чтения QR-кода": {
+    "en": "Camera for reading the QR code",
+    "tg": "Камера барои хондани рамзи QR"
+  },
+  "Включаем камеру…": {
+    "en": "Turning on the camera…",
+    "tg": "Камера фаъол карда мешавад…"
+  },
+  "Это не QR-код ученика. Возьмите карточку, которую выдал классный руководитель.": {
+    "en": "This is not a student's QR code. Use the card issued by your homeroom teacher.",
+    "tg": "Ин рамзи QR-и хонанда нест. Корти аз роҳбари синф гирифтаатонро истифода баред."
+  },
+  "Наведите камеру на QR-код с карточки": {
+    "en": "Point the camera at the QR code on your card",
+    "tg": "Камераро ба рамзи QR-и корт равона кунед"
+  },
+  "Камера недоступна. Закройте окно и войдите по логину и паролю или по личной ссылке.": {
+    "en": "The camera is not available. Close this window and sign in with your username and password or your personal link.",
+    "tg": "Камера дастнорас аст. Тирезаро пӯшед ва бо логин ва парол ё бо истиноди шахсӣ ворид шавед."
+  },
+  "Разрешите доступ к камере, чтобы прочитать QR-код с карточки. Видео никуда не отправляется.": {
+    "en": "Allow camera access to read the QR code on your card. The video is not sent anywhere.",
+    "tg": "Барои хондани рамзи QR-и корт ба камера иҷозат диҳед. Видео ба ҷое фиристода намешавад."
+  },
+  "Разрешить камеру": {
+    "en": "Allow camera",
+    "tg": "Иҷозати камера"
+  },
+  "Открыть настройки": {
+    "en": "Open settings",
+    "tg": "Кушодани танзимот"
+  },
+  "Удалить учеников: {0}": {
+    "en": "Delete students: {0}",
+    "tg": "Нест кардани хонандагон: {0}"
+  },
+  "Удаление необратимо": {
+    "en": "Deletion cannot be undone",
+    "tg": "Нест кардан бебозгашт аст"
+  },
+  "Ученики будут удалены навсегда вместе с их оценками, посещаемостью, оплатами, заметками и личным входом ученика. Родительские аккаунты останутся, но будут отвязаны от удалённых учеников. Восстановить удалённое нельзя.": {
+    "en": "Students will be deleted permanently together with their grades, attendance, payments, notes and personal student login. Parent accounts will remain but will be unlinked from the deleted students. Deleted data cannot be restored.",
+    "tg": "Хонандагон якҷоя бо баҳоҳо, ҳузур, пардохтҳо, ёддоштҳо ва воридшавии шахсии хонанда ба таври доимӣ нест карда мешаванд. Ҳисобҳои волидон мемонанд, аммо аз хонандагони нестшуда ҷудо карда мешаванд. Маълумоти нестшударо барқарор кардан мумкин нест."
+  },
+  "Будут удалены:": {
+    "en": "Will be deleted:",
+    "tg": "Нест карда мешаванд:"
+  },
+  "и ещё {0}": {
+    "en": "and {0} more",
+    "tg": "ва боз {0}"
+  },
+  "Чтобы подтвердить, введите слово": {
+    "en": "To confirm, type the word",
+    "tg": "Барои тасдиқ калимаро ворид кунед"
+  },
+  "УДАЛИТЬ": {
+    "en": "DELETE",
+    "tg": "НЕСТ"
+  },
+  "Слово для подтверждения": {
+    "en": "Confirmation word",
+    "tg": "Калимаи тасдиқ"
+  },
+  "Удалить навсегда: {0}": {
+    "en": "Delete permanently: {0}",
+    "tg": "Ба таври доимӣ нест кардан: {0}"
+  },
+  "Удаление завершено": {
+    "en": "Deletion complete",
+    "tg": "Нест кардан анҷом ёфт"
+  },
+  "Удалено: {0}": {
+    "en": "Deleted: {0}",
+    "tg": "Нест шуд: {0}"
+  },
+  "Не удалось удалить: {0}": {
+    "en": "Could not delete: {0}",
+    "tg": "Нест карда нашуд: {0}"
+  },
+  "Не удалось выполнить удаление. Обновите список и проверьте, кто остался.": {
+    "en": "Could not complete the deletion. Refresh the list and check who is left.",
+    "tg": "Нест кардан иҷро нашуд. Рӯйхатро нав кунед ва санҷед, ки кӣ мондааст."
+  },
+  "Не удалось удалить, попробуйте ещё раз": {
+    "en": "Could not delete, please try again",
+    "tg": "Нест карда нашуд, боз кӯшиш кунед"
+  },
+  "Выбранные ученики": {
+    "en": "Selected students",
+    "tg": "Хонандагони интихобшуда"
+  },
+  "Выбрано: {0} из {1}": {
+    "en": "Selected: {0} of {1}",
+    "tg": "Интихоб шуд: {0} аз {1}"
+  },
+  "Выбрать всех найденных: {0}": {
+    "en": "Select all found: {0}",
+    "tg": "Интихоби ҳамаи ёфтшудаҳо: {0}"
+  },
+  "Выбрать всех найденных": {
+    "en": "Select all found",
+    "tg": "Интихоби ҳамаи ёфтшудаҳо"
+  },
+  "Снять выделение": {
+    "en": "Clear selection",
+    "tg": "Бекор кардани интихоб"
+  },
+  "Удалить выбранных": {
+    "en": "Delete selected",
+    "tg": "Нест кардани интихобшудагон"
+  },
+  "Удалять учеников может только администратор школы": {
+    "en": "Only the school administrator can delete students",
+    "tg": "Хонандагонро танҳо маъмури мактаб нест карда метавонад"
+  },
+  "Не выбрано ни одного ученика": {
+    "en": "No students selected",
+    "tg": "Ягон хонанда интихоб нашудааст"
+  },
+  "За один раз можно удалить не больше 1000 учеников": {
+    "en": "You can delete at most 1000 students at a time",
+    "tg": "Дар як вақт на зиёда аз 1000 хонандаро нест кардан мумкин аст"
+  },
+  "Push-уведомления включены": {
+    "en": "Push notifications are on",
+    "tg": "Огоҳиҳои push фаъоланд"
+  },
+  "Телефон зарегистрирован: сообщения и отметки придут сразу, даже если приложение закрыто.": {
+    "en": "This phone is registered: messages and absence marks arrive right away, even when the app is closed.",
+    "tg": "Телефон сабт шудааст: паёмҳо ва аломатҳои ғоибӣ фавран мерасанд, ҳатто агар барнома баста бошад."
+  },
+  "Сервер не принял телефон": {
+    "en": "The server did not accept this phone",
+    "tg": "Сервер телефонро қабул накард"
+  },
+  "Проверьте интернет и нажмите «Проверить уведомления».": {
+    "en": "Check your internet connection and tap “Check notifications”.",
+    "tg": "Пайвастшавӣ ба интернетро санҷед ва «Санҷиши огоҳиҳо»-ро пахш кунед."
+  },
+  "Уведомления выключены в телефоне": {
+    "en": "Notifications are turned off on this phone",
+    "tg": "Огоҳиҳо дар телефон хомӯш карда шудаанд"
+  },
+  "Разрешите уведомления для «Мактаби ман» — без этого они не придут.": {
+    "en": "Allow notifications for “My School”: without this they will not arrive.",
+    "tg": "Огоҳиҳоро барои «Мактаби ман» иҷозат диҳед: бе ин онҳо намерасанд."
+  },
+  "Эта версия приложения не настроена для push": {
+    "en": "This app version is not set up for push notifications",
+    "tg": "Ин нусхаи барнома барои огоҳиҳои push танзим нашудааст"
+  },
+  "Нужна обновлённая версия приложения. Сообщите об этом администратору школы.": {
+    "en": "An updated version of the app is needed. Please tell your school administrator.",
+    "tg": "Нусхаи навшудаи барнома лозим аст. Ба маъмури мактаб хабар диҳед."
+  },
+  "Эмулятор": {
+    "en": "Emulator",
+    "tg": "Эмулятор"
+  },
+  "На эмуляторе push-уведомления не работают.": {
+    "en": "Push notifications do not work on an emulator.",
+    "tg": "Дар эмулятор огоҳиҳои push кор намекунанд."
+  },
+  "Не удалось включить уведомления": {
+    "en": "Could not turn on notifications",
+    "tg": "Фаъол кардани огоҳиҳо муяссар нашуд"
+  },
+  "Проверяем уведомления…": {
+    "en": "Checking notifications…",
+    "tg": "Огоҳиҳо санҷида истодаанд…"
+  },
+  "Сервер не знает этот телефон. Закройте приложение, откройте снова и разрешите уведомления.": {
+    "en": "The server does not know this phone. Close the app, open it again and allow notifications.",
+    "tg": "Сервер ин телефонро намешиносад. Барномаро пӯшед, дубора кушоед ва огоҳиҳоро иҷозат диҳед."
+  },
+  "Сервер не смог отправить: у приложения нет ключа Firebase (FCM). Нужна новая сборка.": {
+    "en": "The server could not send it: the app has no Firebase (FCM) key. A new build is needed.",
+    "tg": "Сервер фиристода натавонист: барнома калиди Firebase (FCM) надорад. Нусхаи нав лозим аст."
+  },
+  "Телефон больше не принимает уведомления. Откройте приложение заново.": {
+    "en": "This phone no longer accepts notifications. Open the app again.",
+    "tg": "Ин телефон дигар огоҳиҳоро қабул намекунад. Барномаро дубора кушоед."
+  },
+  "Ошибка отправки: {0}": {
+    "en": "Sending error: {0}",
+    "tg": "Хатои фиристодан: {0}"
+  },
+  "Тест отправлен: уведомление придёт через несколько секунд.": {
+    "en": "Test sent: the notification will arrive in a few seconds.",
+    "tg": "Санҷиш фиристода шуд: огоҳӣ баъди якчанд сония мерасад."
+  },
+  "Не удалось отправить тест": {
+    "en": "Could not send the test",
+    "tg": "Санҷишро фиристода натавонистем"
+  },
+  "Разрешить": {
+    "en": "Allow",
+    "tg": "Иҷозат додан"
+  },
+  "Проверить уведомления": {
+    "en": "Check notifications",
+    "tg": "Санҷиши огоҳиҳо"
+  },
+  "Не удалось загрузить оповещения": {
+    "en": "Could not load notifications",
+    "tg": "Огоҳиҳоро бор карда натавонистем"
+  },
+  "PDF, Word, презентации, картинки и аудио — до 20 МБ, видео — до 100 МБ. Длинное видео лучше дать ссылкой.": {
+    "en": "PDF, Word, presentations, images and audio — up to 20 MB, video — up to 100 MB. It is better to share a long video as a link.",
+    "tg": "PDF, Word, презентатсияҳо, тасвирҳо ва аудио — то 20 МБ, видео — то 100 МБ. Видеои дарозро беҳтар аст бо истинод диҳед."
+  },
+  "{0} Б": {
+    "en": "{0} B",
+    "tg": "{0} Б"
+  },
+  "{0} КБ": {
+    "en": "{0} KB",
+    "tg": "{0} КБ"
+  },
+  "{0} МБ": {
+    "en": "{0} MB",
+    "tg": "{0} МБ"
+  },
+  "Этот тип файла не поддерживается. Подойдут PDF, Word, презентации, картинки, аудио и видео": {
+    "en": "This file type is not supported. PDF, Word, presentations, images, audio and video are fine.",
+    "tg": "Ин навъи файл дастгирӣ намешавад. PDF, Word, презентатсияҳо, тасвирҳо, аудио ва видео мувофиқанд."
+  },
+  "Файл слишком большой: {0}. Для этого типа максимум {1} МБ": {
+    "en": "The file is too large: {0}. The maximum for this type is {1} MB",
+    "tg": "Файл хеле калон аст: {0}. Барои ин навъ ҳадди аксар {1} МБ аст"
+  },
+  "Файл слишком большой. Документы до 20 МБ, видео до 100 МБ": {
+    "en": "The file is too large. Documents up to 20 MB, video up to 100 MB",
+    "tg": "Файл хеле калон аст. Ҳуҷҷатҳо то 20 МБ, видео то 100 МБ"
+  },
+  "Загрузка файлов пока не настроена. Используйте ссылку": {
+    "en": "File upload is not set up yet. Use a link instead",
+    "tg": "Боркунии файлҳо ҳанӯз танзим нашудааст. Истинодро истифода баред"
+  },
+  "Не удалось загрузить файл": {
+    "en": "Could not upload the file",
+    "tg": "Файлро бор карда натавонистем"
+  },
+  "Не удалось открыть файл": {
+    "en": "Could not open the file",
+    "tg": "Файлро кушода натавонистем"
+  },
+  "Проверьте интернет и попробуйте ещё раз": {
+    "en": "Check your internet connection and try again",
+    "tg": "Интернетро санҷед ва бори дигар кӯшиш кунед"
+  },
+  "удалится сегодня": {
+    "en": "will be deleted today",
+    "tg": "имрӯз нест карда мешавад"
+  },
+  "удалится завтра": {
+    "en": "will be deleted tomorrow",
+    "tg": "фардо нест карда мешавад"
+  },
+  "удалится через {0} {1}": {
+    "en": "will be deleted in {0} {1}",
+    "tg": "баъди {0} {1} нест карда мешавад"
+  },
+  "Добавьте файл, ссылку или текст — иначе ученикам нечего открыть": {
+    "en": "Add a file, a link or text — otherwise students have nothing to open",
+    "tg": "Файл, истинод ё матн илова кунед — вагарна хонандагон чизе барои кушодан надоранд"
+  },
+  "Материалы класса": {
+    "en": "Class materials",
+    "tg": "Маводи синф"
+  },
+  "Файлы и ссылки к урокам": {
+    "en": "Files and links for lessons",
+    "tg": "Файлҳо ва истинодҳо ба дарсҳо"
+  },
+  "Не удалось загрузить материалы": {
+    "en": "Could not load the materials",
+    "tg": "Маводҳоро бор карда натавонистем"
+  },
+  "Без предмета": {
+    "en": "No subject",
+    "tg": "Бе фан"
+  },
+  "Материалы к урокам": {
+    "en": "Lesson materials",
+    "tg": "Маводи дарсҳо"
+  },
+  "Материалов пока нет": {
+    "en": "No materials yet",
+    "tg": "Ҳоло мавод нест"
+  },
+  "Когда учитель выложит материал к уроку, он появится здесь": {
+    "en": "When the teacher posts a lesson material, it will appear here",
+    "tg": "Вақте ки омӯзгор мавод мегузорад, он дар ин ҷо пайдо мешавад"
+  },
+  "Открыть файл · {0}": {
+    "en": "Open file · {0}",
+    "tg": "Кушодани файл · {0}"
+  },
+  "Файл не подходит": {
+    "en": "This file cannot be used",
+    "tg": "Ин файл мувофиқ нест"
+  },
+  "Материал выкладывается для одного класса": {
+    "en": "A material is posted for one class",
+    "tg": "Мавод барои як синф гузошта мешавад"
+  },
+  "Введите название материала": {
+    "en": "Enter the material title",
+    "tg": "Номи маводро ворид кунед"
+  },
+  "Пустой материал": {
+    "en": "Empty material",
+    "tg": "Мавод холӣ аст"
+  },
+  "Материал выложен": {
+    "en": "Material posted",
+    "tg": "Мавод гузошта шуд"
+  },
+  "Он сам удалится через {0} {1}": {
+    "en": "It will be deleted automatically in {0} {1}",
+    "tg": "Он баъди {0} {1} худкор нест карда мешавад"
+  },
+  "Файл тоже удалится.": {
+    "en": "The file will be deleted too.",
+    "tg": "Файл низ нест карда мешавад."
+  },
+  "Материалы к уроку": {
+    "en": "Lesson materials",
+    "tg": "Маводи дарс"
+  },
+  "Нажмите «+», чтобы выложить файл, ссылку или текст для класса": {
+    "en": "Tap “+” to post a file, a link or text for the class",
+    "tg": "Барои гузоштани файл, истинод ё матн ба синф «+»-ро пахш кунед"
+  },
+  "Удалить материал": {
+    "en": "Delete material",
+    "tg": "Нест кардани мавод"
+  },
+  "Материал увидят ученики и родители класса. Через {0} {1} он удалится сам вместе с файлом.": {
+    "en": "Students and parents of the class will see the material. In {0} {1} it will be deleted automatically together with the file.",
+    "tg": "Мавод ба хонандагон ва падару модарони синф намоён мешавад. Баъди {0} {1} он якҷоя бо файл худкор нест карда мешавад."
+  },
+  "Предмет (необязательно)": {
+    "en": "Subject (optional)",
+    "tg": "Фан (ихтиёрӣ)"
+  },
+  "Тема 5 — дроби": {
+    "en": "Topic 5 — fractions",
+    "tg": "Мавзӯи 5 — каср"
+  },
+  "Текст (необязательно)": {
+    "en": "Text (optional)",
+    "tg": "Матн (ихтиёрӣ)"
+  },
+  "Что прочитать, что повторить к уроку": {
+    "en": "What to read and revise for the lesson",
+    "tg": "Чиро хондан ва барои дарс такрор кардан лозим"
+  },
+  "Ссылка (необязательно)": {
+    "en": "Link (optional)",
+    "tg": "Истинод (ихтиёрӣ)"
+  },
+  "Файл (необязательно)": {
+    "en": "File (optional)",
+    "tg": "Файл (ихтиёрӣ)"
+  },
+  "Убрать файл": {
+    "en": "Remove file",
+    "tg": "Хориҷ кардани файл"
+  },
+  "Загружается… {0}%": {
+    "en": "Uploading… {0}%",
+    "tg": "Боргирӣ… {0}%"
+  },
+  "Выбрать другой файл": {
+    "en": "Choose another file",
+    "tg": "Файли дигар интихоб кунед"
+  },
+  "Выбрать файл": {
+    "en": "Choose a file",
+    "tg": "Интихоби файл"
+  },
+  "Выложить": {
+    "en": "Post",
+    "tg": "Гузоштан"
+  },
+  "Уроки": {
+    "en": "Lessons",
+    "tg": "Дарсҳо"
+  },
+  "О приложении": {
+    "en": "About the app",
+    "tg": "Дар бораи барнома"
+  },
+  "Предыдущий день": {
+    "en": "Previous day",
+    "tg": "Рӯзи гузашта"
+  },
+  "Следующий день": {
+    "en": "Next day",
+    "tg": "Рӯзи оянда"
+  },
+  "Предыдущий месяц": {
+    "en": "Previous month",
+    "tg": "Моҳи гузашта"
+  },
+  "Следующий месяц": {
+    "en": "Next month",
+    "tg": "Моҳи оянда"
+  },
+  "Не удалось загрузить итоги четверти": {
+    "en": "Could not load the term grades",
+    "tg": "Баҳоҳои чоряк бор нашуданд"
+  },
+  "Поставил учитель, {0}": {
+    "en": "Set by the teacher, {0}",
+    "tg": "Омӯзгор гузоштааст, {0}"
+  },
+  "расчёт: {0}": {
+    "en": "calculated: {0}",
+    "tg": "ҳисоб: {0}"
+  },
+  "Расчётная: средний балл {0}, оценок: {1}": {
+    "en": "Calculated: average {0}, grades: {1}",
+    "tg": "Ҳисобшуда: холи миёна {0}, баҳоҳо: {1}"
+  },
+  "Есть оценки выше шкалы школы — расчёта нет": {
+    "en": "Some grades are above the school scale, so there is no calculation",
+    "tg": "Баҳоҳои аз шкалаи мактаб болотар ҳастанд — ҳисоб нест"
+  },
+  "Нет оценок — итога пока нет": {
+    "en": "No grades yet, so there is no term grade",
+    "tg": "Баҳо нест — ҳанӯз баҳои чоряк нест"
+  },
+  "Итог четверти: {0} — {1}": {
+    "en": "Term grade: {0} — {1}",
+    "tg": "Баҳои чоряк: {0} — {1}"
+  },
+  "поставил учитель": {
+    "en": "set by the teacher",
+    "tg": "омӯзгор гузоштааст"
+  },
+  "расчётная по среднему баллу": {
+    "en": "calculated from the average",
+    "tg": "аз рӯи холи миёна ҳисоб шудааст"
+  },
+  "Нажмите на итог, чтобы поставить его самому.": {
+    "en": "Click a term grade to set it yourself.",
+    "tg": "Барои худатон гузоштани баҳои чоряк онро пахш кунед."
+  },
+  "Итог за четверть: оценка учителя, а без неё расчётная": {
+    "en": "Term grade: the teacher's grade, or the calculated one if there is none",
+    "tg": "Баҳои чоряк: баҳои омӯзгор, агар набошад — ҳисобшуда"
+  },
+  "За эту четверть нет оценок — посчитать нечего.": {
+    "en": "There are no grades for this term, so there is nothing to calculate.",
+    "tg": "Дар ин чоряк баҳо нест — чизе барои ҳисоб кардан нест."
+  },
+  "Посчитать нельзя: есть оценки выше шкалы школы (1–{0}). Возможно, у школы неверно указана шкала оценок — сообщите администратору.": {
+    "en": "Cannot calculate: some grades are above the school scale (1–{0}). The school's grade scale may be set incorrectly; please tell the administrator.",
+    "tg": "Ҳисоб кардан мумкин нест: баҳоҳои аз шкалаи мактаб (1–{0}) болотар ҳастанд. Шояд шкалаи баҳоҳои мактаб нодуруст нишон дода шудааст — ба маъмур хабар диҳед."
+  },
+  "Расчёт системы: {0} (средний балл {1}, оценок: {2})": {
+    "en": "System calculation: {0} (average {1}, grades: {2})",
+    "tg": "Ҳисоби система: {0} (холи миёна {1}, баҳоҳо: {2})"
+  },
+  "Итог четверти сохранён": {
+    "en": "Term grade saved",
+    "tg": "Баҳои чоряк нигоҳ дошта шуд"
+  },
+  "Оценка учителя сброшена": {
+    "en": "The teacher's grade has been reset",
+    "tg": "Баҳои омӯзгор бекор шуд"
+  },
+  "Итог четверти — {0}": {
+    "en": "Term grade — {0}",
+    "tg": "Баҳои чоряк — {0}"
+  },
+  "Сейчас: {0} — поставил учитель": {
+    "en": "Now: {0}, set by the teacher",
+    "tg": "Ҳоло: {0} — омӯзгор гузоштааст"
+  },
+  "Сейчас действует расчётная оценка. Она меняется вместе с оценками.": {
+    "en": "The calculated grade applies now. It changes as grades change.",
+    "tg": "Ҳоло баҳои ҳисобшуда амал мекунад. Он бо тағйири баҳоҳо тағйир меёбад."
+  },
+  "Итога пока нет.": {
+    "en": "No term grade yet.",
+    "tg": "Ҳанӯз баҳои чоряк нест."
+  },
+  "Итоговая оценка": {
+    "en": "Final grade",
+    "tg": "Баҳои ҷамъбастӣ"
+  },
+  "Посчитать автоматически": {
+    "en": "Calculate automatically",
+    "tg": "Худкор ҳисоб кардан"
+  },
+  "Оценка, которую вы сохраните, больше не меняется сама — пока вы её не измените или не сбросите.": {
+    "en": "A grade you save no longer changes by itself until you change or reset it.",
+    "tg": "Баҳое, ки шумо нигоҳ медоред, дигар худ аз худ тағйир намеёбад — то он даме ки шумо онро иваз ё бекор накунед."
+  },
+  "Итоги четвертей": {
+    "en": "Term grades",
+    "tg": "Баҳоҳои чорякӣ"
+  },
+  "Поставил учитель · {0}": {
+    "en": "Set by the teacher · {0}",
+    "tg": "Омӯзгор гузоштааст · {0}"
+  },
+  "Расчётная · средний балл {0}, оценок: {1}": {
+    "en": "Calculated · average {0}, grades: {1}",
+    "tg": "Ҳисобшуда · холи миёна {0}, баҳоҳо: {1}"
+  },
+  "Расчётная": {
+    "en": "Calculated",
+    "tg": "Ҳисобшуда"
+  },
+  "предварительно": {
+    "en": "preliminary",
+    "tg": "пешакӣ"
+  },
+  "Итог: {0}, поставил учитель": {
+    "en": "Term grade: {0}, set by the teacher",
+    "tg": "Баҳои чоряк: {0}, омӯзгор гузоштааст"
+  },
+  "Итог: {0}, расчётная": {
+    "en": "Term grade: {0}, calculated",
+    "tg": "Баҳои чоряк: {0}, ҳисобшуда"
+  },
+  "«Чет.» — итог четверти: залитый значок поставили вы, пунктирный — расчётный. Нажмите на него, чтобы изменить.": {
+    "en": "“Term” is the term grade: a filled mark was set by you, a dashed one is calculated. Tap it to change.",
+    "tg": "«Чоряк» — баҳои чоряк: нишони пурранг гузоштаи шумост, нишони хаттӣ — ҳисобшуда. Барои тағйир додан онро пахш кунед."
+  },
+  "Чтобы увидеть и поставить итог четверти, выберите четверть.": {
+    "en": "To see and set the term grade, choose a term.",
+    "tg": "Барои дидан ва гузоштани баҳои чоряк чорякро интихоб кунед."
+  },
+  "Посещаемость на {0}": {
+    "en": "Attendance for {0}",
+    "tg": "Давомот барои {0}"
+  },
+  "Посещаемость открыта только для просмотра": {
+    "en": "Attendance is view-only",
+    "tg": "Давомот танҳо барои дидан кушода аст"
+  },
+  "Посещаемость отмечает учитель.": {
+    "en": "Attendance is marked by the teacher.",
+    "tg": "Давомотро омӯзгор қайд мекунад."
+  },
+  "Не отмечено: {0}": {
+    "en": "Not marked: {0}",
+    "tg": "Қайд нашудааст: {0}"
+  },
+  "Отмечено: не был": {
+    "en": "Marked absent",
+    "tg": "Қайд шуд: ғоиб"
+  },
+  "Отметка убрана": {
+    "en": "Mark removed",
+    "tg": "Қайд бардошта шуд"
+  },
+  "«Не был» нельзя поставить на будущий день.": {
+    "en": "You can't mark “absent” for a future day.",
+    "tg": "Барои рӯзи оянда «ғоиб» гузоштан мумкин нест."
+  },
+  "За этот день уже есть оценка, поэтому «не был» поставить нельзя.": {
+    "en": "There is already a grade for this day, so you can't mark “absent”.",
+    "tg": "Барои ин рӯз аллакай баҳо ҳаст, бинобар ин «ғоиб» гузоштан мумкин нест."
+  },
+  "Чтобы отметить «не был», нажмите на клетку ученика. Чтобы убрать отметку, нажмите на «н».": {
+    "en": "To mark “absent”, click the student's cell. To remove the mark, click the absence letter.",
+    "tg": "Барои қайди «ғоиб» ба катакчаи хонанда зер кунед. Барои бардоштани қайд ба «н» зер кунед."
+  },
+  "{0} — нажмите, чтобы убрать отметку": {
+    "en": "{0} — click to remove the mark",
+    "tg": "{0} — барои бардоштани қайд зер кунед"
+  },
+  "Не был («н»)": {
+    "en": "Mark absent",
+    "tg": "Ғоиб («н»)"
+  },
+  "«Не был» ставится на весь день. Это сегодня, поэтому родитель получит уведомление.": {
+    "en": "“Absent” applies to the whole day. This is today, so the parent will be notified.",
+    "tg": "«Ғоиб» барои тамоми рӯз гузошта мешавад. Ин имрӯз аст, бинобар ин ба падару модар огоҳинома меравад."
+  },
+  "«Не был» ставится на весь день: отметку увидят по всем предметам и родитель.": {
+    "en": "“Absent” applies to the whole day: it shows in every subject and to the parent.",
+    "tg": "«Ғоиб» барои тамоми рӯз гузошта мешавад: онро дар ҳамаи фанҳо ва падару модар мебинанд."
+  },
+  "Убрать отметку": {
+    "en": "Remove mark",
+    "tg": "Бардоштани қайд"
+  },
+  "Если убрать отметку, ученик будет считаться присутствующим весь этот день. После этого можно поставить оценку.": {
+    "en": "If you remove the mark, the student counts as present for the whole day. Then you can give a grade.",
+    "tg": "Агар қайдро бардоред, хонанда тамоми ин рӯз ҳозир ҳисоб мешавад. Баъд аз он баҳо гузоштан мумкин аст."
+  },
+  "Пропуски с начала учебного года": {
+    "en": "Absences since the start of the school year",
+    "tg": "Ғоибшавиҳо аз оғози соли хониш"
+  },
+  "Не был": {
+    "en": "Absent",
+    "tg": "Ғоиб"
+  },
+  "{0} сегодня · убрать отметку": {
+    "en": "{0} today · remove mark",
+    "tg": "{0} имрӯз · бардоштани қайд"
+  },
+  "Не был сегодня («н»)": {
+    "en": "Absent today",
+    "tg": "Имрӯз ғоиб («н»)"
+  },
+  "{0} · убрать отметку": {
+    "en": "{0} · remove mark",
+    "tg": "{0} · бардоштани қайд"
+  },
+  "Не был в этот день («н»)": {
+    "en": "Absent on this day",
+    "tg": "Дар ин рӯз ғоиб («н»)"
+  },
+  "Пока ученик отмечен отсутствующим, оценку поставить нельзя.": {
+    "en": "While the student is marked absent, you can't give a grade.",
+    "tg": "То вақте ки хонанда ғоиб қайд шудааст, баҳо гузоштан мумкин нест."
+  },
+  "Показать все: {0}": {
+    "en": "Show all: {0}",
+    "tg": "Ҳамаро нишон диҳед: {0}"
+  },
+  "Сохранено за {0}": {
+    "en": "Saved for {0}",
+    "tg": "Барои {0} сабт шуд"
+  },
+  "Эта дата вне показанной четверти или месяца.": {
+    "en": "This date is outside the quarter or month shown.",
+    "tg": "Ин сана берун аз чоряк ё моҳи нишондодашуда аст."
+  },
+  "Сегодня каникулы. Выберите дату урока ниже.": {
+    "en": "Today is a holiday. Choose a lesson date below.",
+    "tg": "Имрӯз таътил аст. Санаи дарсро дар поён интихоб кунед."
+  },
+  "Сегодня по расписанию нет урока по этому предмету. Выберите дату урока ниже.": {
+    "en": "The timetable has no lesson in this subject today. Choose a lesson date below.",
+    "tg": "Имрӯз аз рӯи ҷадвал дарси ин фан нест. Санаи дарсро дар поён интихоб кунед."
+  },
+  "В этот день каникулы.": {
+    "en": "This day is a holiday.",
+    "tg": "Дар ин рӯз таътил аст."
+  },
+  "В этот день по расписанию нет урока по этому предмету.": {
+    "en": "The timetable has no lesson in this subject on this day.",
+    "tg": "Дар ин рӯз аз рӯи ҷадвал дарси ин фан нест."
+  },
+  "Не удалось проверить расписание, поэтому доступны все прошедшие дни, кроме воскресенья.": {
+    "en": "The timetable could not be checked, so all past days except Sunday are open.",
+    "tg": "Ҷадвалро санҷида натавонистем, бинобар ин ҳамаи рӯзҳои гузашта, ба ҷуз якшанбе, дастрасанд."
+  },
+  "Расписание этого предмета не заведено, поэтому доступны все прошедшие дни, кроме воскресенья.": {
+    "en": "There is no timetable for this subject, so all past days except Sunday are open.",
+    "tg": "Ҷадвали ин фан ворид нашудааст, бинобар ин ҳамаи рӯзҳои гузашта, ба ҷуз якшанбе, дастрасанд."
+  },
+  "Серые дни — без урока по расписанию.": {
+    "en": "Grey days have no lesson in the timetable.",
+    "tg": "Рӯзҳои хокистарранг аз рӯи ҷадвал дарс надоранд."
+  },
+  "Предыдущий урок": {
+    "en": "Previous lesson",
+    "tg": "Дарси гузашта"
+  },
+  "Следующий урок": {
+    "en": "Next lesson",
+    "tg": "Дарси оянда"
+  },
+  "Выбрать дату в календаре": {
+    "en": "Choose a date in the calendar",
+    "tg": "Санаро аз тақвим интихоб кунед"
+  },
+  "Поиск по ФИО": {
+    "en": "Search by name",
+    "tg": "Ҷустуҷӯ аз рӯи ному насаб"
+  },
+  "Очистить поиск": {
+    "en": "Clear search",
+    "tg": "Тоза кардани ҷустуҷӯ"
+  },
+  "Эти классы вам не открыты: {0}": {
+    "en": "You don't have access to these classes: {0}",
+    "tg": "Ин синфҳо барои шумо кушода нестанд: {0}"
+  },
+  "Уберите такие строки из таблицы или поправьте название класса в файле.": {
+    "en": "Remove those rows from the table or fix the class name in the file.",
+    "tg": "Ин сатрҳоро аз ҷадвал хориҷ кунед ё номи синфро дар файл ислоҳ намоед."
+  },
+  "Уроки по чужим предметам не скопированы: {0}": {
+    "en": "Lessons in subjects you don't teach were not copied: {0}",
+    "tg": "Дарсҳои фанҳои дигар нусхабардорӣ нашуданд: {0}"
+  },
+  "Ученики ваших классов.": {
+    "en": "Students in your classes.",
+    "tg": "Хонандагони синфҳои шумо."
+  },
+  "Список появится, когда вы выберете параллель и класс или введёте имя. Учеников в ваших классах: {0}.": {
+    "en": "Select a grade and class or enter a name. Students in your classes: {0}.",
+    "tg": "Зина ва синфро интихоб кунед ё номро ворид кунед. Хонандагон дар синфҳои шумо: {0}."
+  },
+  "Перевести ученика в другой класс может администратор": {
+    "en": "Only an administrator can move a student to another class",
+    "tg": "Хонандаро ба синфи дигар танҳо маъмур гузаронида метавонад"
+  },
+  "В списке только ваши классы": {
+    "en": "Only your classes are listed",
+    "tg": "Дар рӯйхат танҳо синфҳои шумо ҳастанд"
+  },
+  "Вам пока не открыт ни один класс": {
+    "en": "You don't have access to any class yet",
+    "tg": "Ҳоло ягон синф барои шумо кушода нашудааст"
+  },
+  "Вам пока не открыт ни один предмет": {
+    "en": "You don't have access to any subject yet",
+    "tg": "Ҳоло ягон фан барои шумо кушода нашудааст"
+  },
+  "Попросите директора открыть доступ в разделе «Доступ учителей», затем обновите страницу.": {
+    "en": "Ask the principal to grant access in “Teacher access”, then refresh the page.",
+    "tg": "Аз директор хоҳиш кунед, ки дар бахши «Дастрасии омӯзгорон» дастрасӣ диҳад, сипас саҳифаро нав кунед."
+  },
+  "Изложение": {
+    "en": "Retelling",
+    "tg": "Нақли хаттӣ"
+  },
+  "Изложение: {0} и {1}": {
+    "en": "Retelling: {0} and {1}",
+    "tg": "Нақли хаттӣ: {0} ва {1}"
+  },
+  "Изложения": {
+    "en": "Retellings",
+    "tg": "Нақлҳои хаттӣ"
+  },
+  "Итог — среднее двух оценок, без округления.": {
+    "en": "The total is the average of the two marks, not rounded.",
+    "tg": "Баҳои умумӣ — миёнаи ду баҳо, бе яклухткунӣ."
+  },
+  "Нажмите две оценки: за изложение выйдет их среднее.": {
+    "en": "Tap two marks: the retelling mark is their average.",
+    "tg": "Ду баҳоро пахш кунед: баҳои нақли хаттӣ миёнаи онҳост."
+  },
+  "Поставить {0}": {
+    "en": "Save {0}",
+    "tg": "Гузоштани {0}"
+  },
+  "Не был на уроке": {
+    "en": "Missed the lesson",
+    "tg": "Дар дарс набуд"
+  },
+  "Не был весь день": {
+    "en": "Absent all day",
+    "tg": "Тамоми рӯз набуд"
+  },
+  "Отмечено: не был на уроке": {
+    "en": "Marked: missed the lesson",
+    "tg": "Қайд шуд: дар дарс набуд"
+  },
+  "Отмечено: не был весь день": {
+    "en": "Marked: absent all day",
+    "tg": "Қайд шуд: тамоми рӯз набуд"
+  },
+  "Пропущено уроков": {
+    "en": "Lessons missed",
+    "tg": "Дарсҳои ғоибшуда"
+  },
+  "Урок: {0}": {
+    "en": "Lesson: {0}",
+    "tg": "Дарс: {0}"
+  },
+  "Если убрать отметку, ученик будет считаться присутствующим на этом уроке. После этого можно поставить оценку.": {
+    "en": "If you remove the mark, the student counts as present at this lesson. Then you can give a grade.",
+    "tg": "Агар қайдро бардоред, хонанда дар ин дарс ҳозир ҳисоб мешавад. Баъд аз он баҳо гузоштан мумкин аст."
+  },
+  "«На уроке» — только по этому предмету, «весь день» — по всем. Это сегодня, поэтому родитель получит уведомление.": {
+    "en": "“The lesson” covers only this subject, “all day” covers every subject. This is today, so the parent will be notified.",
+    "tg": "«Дар дарс» — танҳо барои ин фан, «тамоми рӯз» — барои ҳамаи фанҳо. Ин имрӯз аст, бинобар ин ба падару модар огоҳинома меравад."
+  },
+  "«На уроке» — только по этому предмету, «весь день» — по всем. Родитель увидит отметку.": {
+    "en": "“The lesson” covers only this subject, “all day” covers every subject. The parent will see the mark.",
+    "tg": "«Дар дарс» — танҳо барои ин фан, «тамоми рӯз» — барои ҳамаи фанҳо. Қайдро падару модар мебинанд."
+  },
+  "Письмо не отправлено: почта на сервере не настроена. Сообщите администратору.": {
+    "en": "The email was not sent: mail is not set up on the server. Tell your administrator.",
+    "tg": "Паём фиристода нашуд: почта дар сервер танзим нашудааст. Ба администратор хабар диҳед."
+  },
+  "Письмо не удалось отправить. Попробуйте ещё раз чуть позже.": {
+    "en": "The email could not be sent. Please try again a little later.",
+    "tg": "Фиристодани паём муяссар нашуд. Каме баъдтар боз кӯшиш кунед."
+  },
+  "Письмо отправлено на {0}. Почта изменится после подтверждения.": {
+    "en": "An email was sent to {0}. Your email will change after you confirm it.",
+    "tg": "Паём ба {0} фиристода шуд. Почта пас аз тасдиқ иваз мешавад."
+  },
+  "Письмо отправлено ещё раз. Прежняя ссылка больше не работает.": {
+    "en": "The email was sent again. The previous link no longer works.",
+    "tg": "Паём бори дигар фиристода шуд. Пайванди пешина дигар кор намекунад."
+  },
+  "Не удалось отправить письмо ещё раз": {
+    "en": "Could not send the email again",
+    "tg": "Бори дигар фиристодани паём муяссар нашуд"
+  },
+  "Подтвердите новую почту": {
+    "en": "Confirm your new email",
+    "tg": "Почтаи навро тасдиқ кунед"
+  },
+  "Мы отправили письмо на {0}. Почта для входа изменится, когда вы нажмёте на ссылку в письме. Ссылка действует 24 часа. Если письма нет, проверьте папку «Спам».": {
+    "en": "We sent an email to {0}. Your sign-in email will change once you click the link in that email. The link is valid for 24 hours. If it is not there, check your Spam folder.",
+    "tg": "Мо ба {0} паём фиристодем. Почтаи воридшавӣ баъд аз пахш кардани пайванди паём иваз мешавад. Пайванд 24 соат эътибор дорад. Агар паём нест, ҷузвдони «Спам»-ро санҷед."
+  },
+  "Письмо отправлено. Подождите {0} сек. перед повтором.": {
+    "en": "The email was sent. Wait {0} sec. before sending it again.",
+    "tg": "Паём фиристода шуд. Пеш аз такрор {0} сония интизор шавед."
+  },
+  "Ошиблись в адресе? Укажите другой ниже: прежняя ссылка перестанет работать.": {
+    "en": "Wrong address? Enter another one below: the previous link will stop working.",
+    "tg": "Суроға нодуруст аст? Дар поён суроғаи дигар ворид кунед: пайванди пешина кор карданро бас мекунад."
+  },
+  "В адресе нет ссылки для подтверждения почты. Откройте ссылку из письма целиком.": {
+    "en": "There is no email confirmation link in the address. Open the whole link from the email.",
+    "tg": "Дар суроға пайванди тасдиқи почта нест. Пайвандро аз паём пурра кушоед."
+  },
+  "Не удалось подтвердить почту. Попробуйте позже.": {
+    "en": "Could not confirm the email. Please try again later.",
+    "tg": "Тасдиқи почта муяссар нашуд. Баъдтар кӯшиш кунед."
+  },
+  "Почта подтверждена": {
+    "en": "Email confirmed",
+    "tg": "Почта тасдиқ шуд"
+  },
+  "Подтверждение почты": {
+    "en": "Email confirmation",
+    "tg": "Тасдиқи почта"
+  },
+  "Чтобы получить новую ссылку, откройте «Настройки» и нажмите «Отправить письмо ещё раз».": {
+    "en": "To get a new link, open “Settings” and press “Send the email again”.",
+    "tg": "Барои гирифтани пайванди нав «Танзимот»-ро кушоед ва «Бори дигар фиристодани паём»-ро пахш кунед."
+  },
+  "В приложение": {
+    "en": "Open the app",
+    "tg": "Ба барнома"
+  },
+  "Вы входите в систему под новым адресом:": {
+    "en": "You will sign in with the new address:",
+    "tg": "Шумо бо суроғаи нав ба система ворид мешавед:"
+  },
+  "Пароль останется прежним.": {
+    "en": "Your password stays the same.",
+    "tg": "Рамз бетағйир мемонад."
+  },
+  "Подтвердить почту": {
+    "en": "Confirm email",
+    "tg": "Тасдиқ кардани почта"
+  },
+  "Подтверждаем…": {
+    "en": "Confirming…",
+    "tg": "Тасдиқ карда истодаем…"
+  },
+  "Готово. Теперь для входа используйте": {
+    "en": "Done. From now on, sign in with",
+    "tg": "Тайёр. Акнун барои воридшавӣ истифода баред"
+  },
+  "Ссылка из письма больше не действует.": {
+    "en": "The link from the email no longer works.",
+    "tg": "Пайванди паём дигар эътибор надорад."
+  },
+  "Нет смены почты, которую нужно подтвердить. Укажите новый email.": {
+    "en": "There is no email change waiting for confirmation. Enter a new email.",
+    "tg": "Ивазкунии почта барои тасдиқ нест. Почтаи нав ворид кунед."
+  },
+  "Ссылка недействительна или устарела. Отправьте письмо ещё раз в настройках.": {
+    "en": "The link is invalid or has expired. Send the email again in Settings.",
+    "tg": "Пайванд нодуруст аст ё муҳлаташ гузаштааст. Дар танзимот паёмро бори дигар фиристед."
+  },
+  "Этот email уже занят. Укажите другой.": {
+    "en": "This email is already taken. Enter another one.",
+    "tg": "Ин почта аллакай банд аст. Дигареро ворид кунед."
+  },
+  "Повторите через несколько секунд": {
+    "en": "Try again in a few seconds",
+    "tg": "Баъди чанд сония такрор кунед"
+  },
+  "Письмо отправлено": {
+    "en": "Email sent",
+    "tg": "Паём фиристода шуд"
+  },
+  "Человек откроет ссылку из письма и сам придумает пароль — вам знать его не нужно. Ссылка действует {0} ч. и открывается один раз.": {
+    "en": "The recipient will open the email link and create their own password. You do not need to know it. The link is valid for {0} h and can be used once.",
+    "tg": "Гиранда пайванди паёмро кушода, худаш рамз месозад. Донистани рамз ба шумо лозим нест. Пайванд {0} соат эътибор дорад ва як бор истифода мешавад."
+  },
+  "Вход переключится на новый адрес сразу после сохранения. Ссылка для пароля уйдёт на {0}: доступ к старой почте не нужен.": {
+    "en": "Sign-in switches to the new address right after you save. The password link will go to {0}: access to the old mailbox is not needed.",
+    "tg": "Воридшавӣ баъд аз захира ба суроғаи нав мегузарад. Пайванди рамз ба {0} меравад: дастрасӣ ба почтаи кӯҳна лозим нест."
+  },
+  "Новый учебный год": {
+    "en": "New school year",
+    "tg": "Соли нави таҳсил"
+  },
+  "Перевод на новый учебный год": {
+    "en": "Move to the new school year",
+    "tg": "Гузариш ба соли нави таҳсил"
+  },
+  "Перевод выполнен": {
+    "en": "Move completed",
+    "tg": "Гузариш анҷом ёфт"
+  },
+  "Школа переведена на новый учебный год": {
+    "en": "The school has been moved to the new school year",
+    "tg": "Мактаб ба соли нави таҳсил гузаронида шуд"
+  },
+  "Каждый класс переходит на следующий: 1А станет 2А, 5Б станет 6Б. Ученики, учителя, расписание и вся история остаются в классе. Последний класс школы выпускается.": {
+    "en": "Every class moves up one year: 1A becomes 2A, 5B becomes 6B. Students, teachers, the timetable and all history stay with the class. The school's last grade graduates.",
+    "tg": "Ҳар синф як соли дигар мегузарад: 1А 2А мешавад, 5Б 6Б мешавад. Хонандагон, муаллимон, ҷадвал ва тамоми таърих дар синф мемонанд. Синфи охирини мактаб хатм мекунад."
+  },
+  "Последний класс школы": {
+    "en": "Last grade of the school",
+    "tg": "Синфи охирини мактаб"
+  },
+  "Создать пустые классы для новых первоклассников": {
+    "en": "Create empty classes for the new first-graders",
+    "tg": "Барои хонандагони нави синфи якум синфҳои холӣ сохтан"
+  },
+  "Перевод уже выполнялся {0}. Повторный перевод сдвинет классы ещё на год.": {
+    "en": "The move was already done on {0}. Doing it again will shift the classes by one more year.",
+    "tg": "Гузариш аллакай {0} анҷом ёфта буд. Гузариши такрорӣ синфҳоро боз як сол пеш мебарад."
+  },
+  "Мне нужен повторный перевод": {
+    "en": "I need to run the move again",
+    "tg": "Ба ман гузариши такрорӣ лозим аст"
+  },
+  "Переходят дальше: {0} кл., {1} уч.": {
+    "en": "Moving up: {0} classes, {1} students",
+    "tg": "Мегузаранд: {0} синф, {1} хонанда"
+  },
+  "Выпускаются: {0} кл., {1} уч.": {
+    "en": "Graduating: {0} classes, {1} students",
+    "tg": "Хатм мекунанд: {0} синф, {1} хонанда"
+  },
+  "Без изменений: {0}": {
+    "en": "No change: {0}",
+    "tg": "Бетағйир: {0}"
+  },
+  "Остаются на второй год: {0}": {
+    "en": "Staying for a second year: {0}",
+    "tg": "Дар як синф мемонанд: {0}"
+  },
+  "Нет классов с номером параллели: переводить нечего. Названия классов должны начинаться с цифры, например «5А».": {
+    "en": "No classes with a grade number: there is nothing to move. Class names must start with a digit, for example “5A”.",
+    "tg": "Синфҳои дорои рақами параллел нест: гузаронидан лозим нест. Номи синф бояд бо рақам оғоз шавад, масалан «5А»."
+  },
+  "Выпуск": {
+    "en": "Graduation",
+    "tg": "Хатм"
+  },
+  "Не меняется": {
+    "en": "Not changed",
+    "tg": "Тағйир намеёбад"
+  },
+  "{0} уч.": {
+    "en": "{0} students",
+    "tg": "{0} хонанда"
+  },
+  "Остаются: {0}": {
+    "en": "Staying: {0}",
+    "tg": "Мемонанд: {0}"
+  },
+  "Ученики получат статус «Выпустился». Отметьте тех, кто остаётся ещё на год: они перейдут в «{0}» следующего года.": {
+    "en": "Students will be marked as graduated. Tick those who stay for another year: they will move to “{0}” of the next year.",
+    "tg": "Хонандагон ҳолати «Хатм кард»-ро мегиранд. Онҳоеро, ки боз як сол мемонанд, қайд кунед: онҳо ба «{0}»-и соли оянда мегузаранд."
+  },
+  "Отметьте тех, кто остаётся на второй год: они будут учиться в «{0}» следующего года.": {
+    "en": "Tick those who stay for a second year: they will study in “{0}” of the next year.",
+    "tg": "Онҳоеро, ки дар як синф мемонанд, қайд кунед: онҳо дар «{0}»-и соли оянда таҳсил мекунанд."
+  },
+  "Перевод сдвигает все классы школы сразу": {
+    "en": "The move shifts all classes of the school at once",
+    "tg": "Гузариш ҳамаи синфҳои мактабро якбора пеш мебарад"
+  },
+  "Отменить его кнопкой нельзя. Запись о переводе сохранится в журнале: по ней можно вернуть всё вручную.": {
+    "en": "It cannot be undone with a button. A record of the move is kept in the log, so everything can be restored by hand.",
+    "tg": "Онро бо тугма бекор кардан мумкин нест. Сабти гузариш дар журнал мемонад: аз рӯи он ҳамаро дастӣ баргардондан мумкин аст."
+  },
+  "Классов переходит дальше: {0}": {
+    "en": "Classes moving up: {0}",
+    "tg": "Синфҳои мегузаранда: {0}"
+  },
+  "Выпускается классов: {0}, учеников: {1}": {
+    "en": "Classes graduating: {0}, students: {1}",
+    "tg": "Синфҳои хатмкунанда: {0}, хонандагон: {1}"
+  },
+  "Будут созданы пустые классы: {0}": {
+    "en": "Empty classes will be created: {0}",
+    "tg": "Синфҳои холӣ сохта мешаванд: {0}"
+  },
+  "ПЕРЕВЕСТИ": {
+    "en": "MOVE",
+    "tg": "ГУЗАРОНЕД"
+  },
+  "Перевести школу": {
+    "en": "Move the school",
+    "tg": "Мактабро гузаронидан"
+  },
+  "Обновить просмотр": {
+    "en": "Refresh the preview",
+    "tg": "Намоишро нав кардан"
+  },
+  "Далее": {
+    "en": "Next",
+    "tg": "Минбаъд"
+  },
+  "Не удалось выполнить перевод. Обновите просмотр и проверьте классы.": {
+    "en": "The move failed. Refresh the preview and check the classes.",
+    "tg": "Гузариш иҷро нашуд. Намоишро нав кунед ва синфҳоро санҷед."
+  },
+  "Переименовано классов: {0}": {
+    "en": "Classes renamed: {0}",
+    "tg": "Синфҳо номгузорӣ шуданд: {0}"
+  },
+  "Выпущено учеников: {0} (классов: {1})": {
+    "en": "Students graduated: {0} (classes: {1})",
+    "tg": "Хонандагони хатмкарда: {0} (синфҳо: {1})"
+  },
+  "Остались на второй год: {0}": {
+    "en": "Stayed for a second year: {0}",
+    "tg": "Дар як синф монданд: {0}"
+  },
+  "Созданы пустые классы: {0}": {
+    "en": "Empty classes created: {0}",
+    "tg": "Синфҳои холӣ сохта шуданд: {0}"
+  },
+  "Что сделать дальше": {
+    "en": "What to do next",
+    "tg": "Минбаъд чӣ кардан лозим"
+  },
+  "Создайте четверти нового учебного года в разделе «Учебные периоды».": {
+    "en": "Create the quarters of the new school year in the “Terms” section.",
+    "tg": "Чоркҳои соли нави таҳсилро дар бахши «Давраҳои таълим» эҷод кунед."
+  },
+  "Добавьте новых первоклассников в созданные пустые классы: по одному или списком из Excel.": {
+    "en": "Add the new first-graders to the empty classes: one by one or from an Excel list.",
+    "tg": "Хонандагони нави синфи якумро ба синфҳои холӣ илова кунед: яктогӣ ё бо рӯйхат аз Excel."
+  },
+  "Проверьте классных руководителей, расписание и доступ учителей: они остаются за классами, а не за учениками.": {
+    "en": "Check the homeroom teachers, the timetable and teacher access: they stay with the classes, not the students.",
+    "tg": "Роҳбарони синф, ҷадвал ва дастрасии муаллимонро санҷед: онҳо ба синфҳо тааллуқ доранд, на ба хонандагон."
+  },
+  "Перевод на новый учебный год уже выполнялся. Повторный перевод сдвинет классы ещё на год.": {
+    "en": "The move to the new school year was already done. Doing it again shifts the classes by one more year.",
+    "tg": "Гузариш ба соли нави таҳсил аллакай анҷом ёфта буд. Гузариши такрорӣ синфҳоро боз як сол пеш мебарад."
+  },
+  "Состав классов изменился с момента просмотра. Обновите просмотр и проверьте перевод ещё раз.": {
+    "en": "The classes have changed since the preview. Refresh the preview and check the move again.",
+    "tg": "Таркиби синфҳо аз лаҳзаи намоиш тағйир ёфт. Намоишро нав кунед ва гузаришро боз санҷед."
+  },
+  "Перевести школу на новый год может только администратор": {
+    "en": "Only the school administrator can move the school to the new year",
+    "tg": "Мактабро ба соли нав танҳо администратор гузаронида метавонад"
+  },
+  "Выберите школу: у глобального администратора нет своих классов": {
+    "en": "Choose a school: a global administrator has no classes of their own",
+    "tg": "Мактабро интихоб кунед: администратори умумӣ синфҳои худро надорад"
+  },
+  "Последний класс школы — число от 1 до 11": {
+    "en": "The last grade of the school is a number from 1 to 11",
+    "tg": "Синфи охирини мактаб — рақам аз 1 то 11"
+  },
+  "Ученик не найден среди учеников классов школы": {
+    "en": "The student was not found among the school's class students",
+    "tg": "Хонанда дар миёни хонандагони синфҳои мактаб ёфт нашуд"
+  },
+  "Не удалось определить класс для ученика, оставленного на второй год": {
+    "en": "Could not determine the class for the student staying a second year",
+    "tg": "Синф барои хонандаи дар як синф монда муайян карда нашуд"
+  },
+  "Подтвердите перевод": {
+    "en": "Confirm the move",
+    "tg": "Гузаришро тасдиқ кунед"
+  },
+  "Прошлый учебный год": {
+    "en": "Previous school year",
+    "tg": "Соли таҳсили гузашта"
+  },
+  "Был": {
+    "en": "Was",
+    "tg": "Буд"
+  },
+  "Станет": {
+    "en": "Becomes",
+    "tg": "Мешавад"
+  },
+  "Что делаем": {
+    "en": "Action",
+    "tg": "Амал"
+  },
+  "Перейти дальше": {
+    "en": "Move up",
+    "tg": "Гузаштан ба синфи оянда"
+  },
+  "Новый пустой класс": {
+    "en": "New empty class",
+    "tg": "Синфи нави холӣ"
+  },
+  "Название нового класса": {
+    "en": "New class name",
+    "tg": "Номи синфи нав"
+  },
+  "Что делаем с классом {0}": {
+    "en": "What to do with class {0}",
+    "tg": "Бо синфи {0} чӣ кор кунем"
+  },
+  "Сбросить правки": {
+    "en": "Reset changes",
+    "tg": "Тағйиротро бекор кардан"
+  },
+  "Новые названия: {0}": {
+    "en": "New names: {0}",
+    "tg": "Номҳои нав: {0}"
+  },
+  "Название нового класса можно изменить, а для класса выбрать: перейти дальше, выпуск или не менять. Ничего не меняется, пока вы не подтвердите перевод.": {
+    "en": "You can change the name of a new class and choose for each class: move up, graduate or leave as is. Nothing changes until you confirm the move.",
+    "tg": "Номи синфи навро тағйир додан мумкин аст ва барои ҳар синф интихоб кардан: гузаштан, хатм ё тағйир надодан. То тасдиқи гузариш чизе тағйир намеёбад."
+  },
+  "Перевод доступен с 15 августа по 30 сентября. Сейчас можно только посмотреть, что изменится.": {
+    "en": "The move is available from 15 August to 30 September. For now you can only preview what will change.",
+    "tg": "Гузариш аз 15 август то 30 сентябр имконпазир аст. Ҳоло танҳо дидани тағйиротро мумкин аст."
+  },
+  "Перевод на новый учебный год доступен только с 15 августа по 30 сентября": {
+    "en": "The move to the new school year is available only from 15 August to 30 September",
+    "tg": "Гузариш ба соли нави таҳсил танҳо аз 15 август то 30 сентябр имконпазир аст"
+  },
+  "Два класса получат одинаковое название. Измените название одного из них": {
+    "en": "Two classes would get the same name. Change the name of one of them",
+    "tg": "Ду синф як ном мегиранд. Номи яке аз онҳоро тағйир диҳед"
+  },
+  "Название класса не может быть пустым": {
+    "en": "The class name cannot be empty",
+    "tg": "Номи синф холӣ буда наметавонад"
+  },
+  "Название класса слишком длинное": {
+    "en": "The class name is too long",
+    "tg": "Номи синф хеле дароз аст"
+  },
+  "Класс из списка изменений не найден в школе": {
+    "en": "A class from the list of changes was not found in the school",
+    "tg": "Синфи аз рӯйхати тағйирот дар мактаб ёфт нашуд"
+  },
+  "Собрание создано — родители получат уведомление ({0})": {
+    "en": "Meeting created — parents will be notified ({0})",
+    "tg": "Маҷлис сохта шуд — волидон огоҳӣ мегиранд ({0})"
+  },
+  "Создавайте собрания для группы — родители автоматически получат уведомление": {
+    "en": "Create group meetings and parents will be notified automatically",
+    "tg": "Барои гурӯҳ маҷлис созед — волидон худкор огоҳӣ мегиранд"
+  },
+  "После создания все родители группы получат уведомление автоматически.": {
+    "en": "After creation, all group parents will be notified automatically.",
+    "tg": "Пас аз сохтан ҳамаи волидони гурӯҳ худкор огоҳӣ мегиранд."
+  },
+  "Отправить напоминания об оплате всем должникам": {
+    "en": "Send payment reminders to all debtors",
+    "tg": "Ёдраскунии пардохтро ба ҳамаи қарздорон фиристед"
+  },
+  "💡 Напоминания получат только родители, у которых есть аккаунт в приложении.": {
+    "en": "💡 Only parents with an app account will receive reminders.",
+    "tg": "💡 Ёдраскунӣ танҳо ба волидоне мерасад, ки дар барнома ҳисоб доранд."
+  },
+  "Пропущено": {
+    "en": "Skipped",
+    "tg": "Гузаронида шуд"
+  },
+  "Родителям {0} будет отправлено уведомление.": {
+    "en": "Parents of {0} will receive a notification.",
+    "tg": "Ба волидони {0} огоҳӣ фиристода мешавад."
+  },
+  "отправится уведомление в приложении.": {
+    "en": "a notification will be sent in the app.",
+    "tg": "дар барнома огоҳӣ фиристода мешавад."
   }
 }

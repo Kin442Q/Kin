@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   Body,
+  ConflictException,
   Controller,
   Delete,
   ForbiddenException,
@@ -18,6 +19,8 @@ import {
 import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger'
 import { GradeType } from '@prisma/client'
 import {
+  ArrayMaxSize,
+  ArrayMinSize,
   IsArray,
   IsDateString,
   IsEnum,
@@ -27,6 +30,7 @@ import {
   Max,
   MaxLength,
   Min,
+  ValidateIf,
 } from 'class-validator'
 
 import { PrismaService } from '../../infrastructure/prisma/prisma.service'
@@ -49,10 +53,16 @@ class UpdateSubjectDto {
   @IsOptional() @IsString() color?: string
 }
 
-class UpsertGradeDto {
+export class UpsertGradeDto {
   @IsString() studentId!: string
   @IsString() subjectId!: string
-  @IsInt() @Min(1) @Max(10) value!: number
+  /** Для изложения не нужна: итог сервер считает сам из essayParts. */
+  @ValidateIf((dto: UpsertGradeDto) => dto.essayParts == null)
+  @IsInt() @Min(1) @Max(10) value?: number
+  /** Изложение: ровно две оценки. */
+  @IsOptional() @IsArray() @ArrayMinSize(2) @ArrayMaxSize(2)
+  @IsInt({ each: true }) @Min(1, { each: true }) @Max(10, { each: true })
+  essayParts?: number[]
   @IsOptional() @IsEnum(GradeType) type?: GradeType
   @IsDateString() date!: string
   @IsOptional() @IsString() @MaxLength(500) comment?: string
@@ -120,15 +130,76 @@ export class SchoolService {
 
   // ─── Subjects ───────────────────────────────────────────────────────
 
-  async listSubjects(user: AuthUser) {
-    return this.prisma.subject.findMany({
-      where: {
-        ...this.tenantFilter(user),
-        // Учитель видит только свои предметы, а не все предметы школы
-        ...(user.role === 'TEACHER' ? { teachers: { some: { id: user.sub } } } : {}),
-      },
-      orderBy: { name: 'asc' },
+  /**
+   * Предметы школы. С groupId — только те, что идут у этого класса (журнал: «класс → предмет»).
+   * Учитель в любом случае видит лишь выданные ему предметы, а класс — только свой.
+   */
+  async listSubjects(user: AuthUser, groupId?: string) {
+    const where: Record<string, unknown> = {
+      ...this.tenantFilter(user),
+      // Учитель видит только свои предметы, а не все предметы школы
+      ...(user.role === 'TEACHER' ? { teachers: { some: { id: user.sub } } } : {}),
+    }
+    if (groupId !== undefined && typeof groupId !== 'string') {
+      throw new BadRequestException('Некорректный класс')
+    }
+    if (groupId) {
+      await this.assertGroupForSubjects(user, groupId)
+      const ids = await this.classSubjectIds(user, groupId)
+      if (ids.length === 0) return []
+      where.id = { in: ids }
+    }
+    return this.prisma.subject.findMany({ where, orderBy: { name: 'asc' } })
+  }
+
+  /** Класс из своей школы; учитель — только свой класс. Чужой класс закрыт и здесь, а не только в списке на сайте. */
+  private async assertGroupForSubjects(user: AuthUser, groupId: string) {
+    const group = await this.prisma.group.findUnique({
+      where: { id: groupId },
+      select: { id: true, kindergartenId: true },
     })
+    if (!group) throw new NotFoundException('Класс не найден')
+    if (user.kindergartenId && group.kindergartenId !== user.kindergartenId) {
+      throw new ForbiddenException('Класс из другой школы')
+    }
+    if (user.role === 'TEACHER' && !(await this.teacherGroupIds(user)).includes(groupId)) {
+      throw new ForbiddenException('Это не ваш класс')
+    }
+  }
+
+  /**
+   * Какие предметы идут у класса. Единого учебного плана в системе нет, поэтому берём то, что
+   * уже известно о классе: уроки в расписании, заданные ДЗ и выставленные оценки (обычные и
+   * итоговые за четверть) — по ним старые оценки не пропадают из журнала.
+   * Если об этом классе ничего нет (новый класс, расписание ещё не заполнено), берём предметы
+   * учителей, которым открыт этот класс: иначе в таком классе нельзя поставить ни одной оценки.
+   */
+  private async classSubjectIds(user: AuthUser, groupId: string): Promise<string[]> {
+    const [lessons, homework, grades, termGrades] = await Promise.all([
+      this.prisma.scheduleItem.groupBy({
+        by: ['subjectId'],
+        where: { groupId, subjectId: { not: null } },
+      }),
+      this.prisma.homework.groupBy({ by: ['subjectId'], where: { groupId } }),
+      this.prisma.grade.groupBy({ by: ['subjectId'], where: { student: { groupId } } }),
+      this.prisma.termGrade.groupBy({ by: ['subjectId'], where: { student: { groupId } } }),
+    ])
+    const ids = new Set<string>()
+    for (const row of [...lessons, ...homework, ...grades, ...termGrades]) {
+      if (row.subjectId) ids.add(row.subjectId)
+    }
+    if (ids.size === 0) {
+      const teachers = await this.prisma.user.findMany({
+        where: {
+          ...this.tenantFilter(user),
+          role: 'TEACHER',
+          OR: [{ groupId }, { teachingGroups: { some: { id: groupId } } }],
+        },
+        select: { teachingSubjects: { select: { id: true } } },
+      })
+      for (const t of teachers) for (const s of t.teachingSubjects) ids.add(s.id)
+    }
+    return [...ids]
   }
 
   async createSubject(user: AuthUser, dto: CreateSubjectDto) {
@@ -216,8 +287,9 @@ export class SchoolService {
   }
 
   async upsertGrade(user: AuthUser, dto: UpsertGradeDto) {
-    if (user.role !== 'TEACHER' && user.role !== 'ADMIN' && user.role !== 'SUPER_ADMIN') {
-      throw new ForbiddenException('Доступно учителю/админу')
+    // Оценки ставит только учитель. Директор и администратор школы журнал видят, но не пишут в него.
+    if (user.role !== 'TEACHER') {
+      throw new ForbiddenException('Оценки ставит только учитель')
     }
 
     // Доступ к ученику и предмету
@@ -246,27 +318,44 @@ export class SchoolService {
       throw new ForbiddenException('Объект из другого учреждения')
     }
 
-    if (dto.value < 1) throw new BadRequestException('Оценка должна быть >= 1')
+    // Изложение: итог — среднее двух оценок без округления (6 и 7 → 6,5). Присланный value не берём.
+    const parts = dto.essayParts ?? null
+    const value = parts ? (parts[0] + parts[1]) / 2 : (dto.value as number)
+    if (value < 1) throw new BadRequestException('Оценка должна быть >= 1')
 
-    const grade = await this.prisma.grade.create({
-      data: {
-        studentId: dto.studentId,
-        subjectId: dto.subjectId,
-        value: dto.value,
-        type: dto.type ?? 'CLASSWORK',
-        date: new Date(dto.date),
-        comment: dto.comment,
-        authorId: user.sub,
-      },
-      include: {
-        subject: { select: { id: true, name: true, color: true } },
-      },
+    // Одна оценка в день: у ученика по предмету за день только одна (любого вида). Старые двойные не трогаем.
+    // День — как его хранит колонка date. Замок на «ученик + предмет + день»: двойное нажатие не создаст две.
+    const day = new Date(new Date(dto.date).toISOString().slice(0, 10))
+    const key = `grade:${dto.studentId}:${dto.subjectId}:${day.toISOString().slice(0, 10)}`
+    const grade = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT 1 AS locked FROM (SELECT pg_advisory_xact_lock(hashtext(${key}))) AS l`
+      const existing = await tx.grade.findFirst({
+        where: { studentId: dto.studentId, subjectId: dto.subjectId, date: day },
+        select: { id: true },
+      })
+      if (existing) {
+        throw new ConflictException('За этот день уже есть оценка. Чтобы исправить, удалите её и поставьте новую.')
+      }
+      return tx.grade.create({
+        data: {
+          studentId: dto.studentId,
+          subjectId: dto.subjectId,
+          value,
+          ...(parts ? { type: 'OTHER' as const, essayParts: parts } : { type: dto.type ?? 'CLASSWORK' }),
+          date: day,
+          comment: dto.comment,
+          authorId: user.sub,
+        },
+        include: {
+          subject: { select: { id: true, name: true, color: true } },
+        },
+      })
     })
 
     this.push
       .sendToStudentParents(dto.studentId, {
         title: `Новая оценка · ${grade.subject.name}`,
-        body: `${dto.value}${dto.comment ? ' · ' + dto.comment : ''}`,
+        body: `${String(value).replace('.', ',')}${parts ? ' · Изложение' : ''}${dto.comment ? ' · ' + dto.comment : ''}`,
         data: { kind: 'grade', gradeId: grade.id, studentId: dto.studentId },
       })
       .catch(() => {})
@@ -275,6 +364,9 @@ export class SchoolService {
   }
 
   async deleteGrade(user: AuthUser, id: string) {
+    if (user.role !== 'TEACHER') {
+      throw new ForbiddenException('Оценки удаляет только учитель')
+    }
     const g = await this.prisma.grade.findUnique({
       where: { id },
       include: { student: true },
@@ -631,8 +723,9 @@ class SubjectsController {
   constructor(private readonly service: SchoolService) {}
 
   @Get()
-  list(@CurrentUser() user: AuthUser) {
-    return this.service.listSubjects(user)
+  @ApiQuery({ name: 'groupId', required: false, description: 'Только предметы, которые идут у этого класса' })
+  list(@CurrentUser() user: AuthUser, @Query('groupId') groupId?: string) {
+    return this.service.listSubjects(user, groupId)
   }
 
   @Post()
@@ -684,12 +777,14 @@ class GradesController {
   }
 
   @Post()
-  @ApiOperation({ summary: 'Поставить оценку' })
+  @Roles('TEACHER')
+  @ApiOperation({ summary: 'Поставить оценку (только учитель)' })
   create(@CurrentUser() user: AuthUser, @Body() dto: UpsertGradeDto) {
     return this.service.upsertGrade(user, dto)
   }
 
   @Delete(':id')
+  @Roles('TEACHER')
   @HttpCode(204)
   remove(@CurrentUser() user: AuthUser, @Param('id') id: string) {
     return this.service.deleteGrade(user, id)

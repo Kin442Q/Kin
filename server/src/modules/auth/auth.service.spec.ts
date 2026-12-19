@@ -2,7 +2,7 @@ import { Test } from '@nestjs/testing'
 import { JwtService } from '@nestjs/jwt'
 import { ConfigService } from '@nestjs/config'
 import bcrypt from 'bcryptjs'
-import { BadRequestException, ConflictException, UnauthorizedException } from '@nestjs/common'
+import { BadRequestException, UnauthorizedException } from '@nestjs/common'
 import { createHash } from 'node:crypto'
 
 import { AuthService } from './auth.service'
@@ -19,7 +19,7 @@ describe('AuthService', () => {
   let service: AuthService
   let prisma: PrismaMock
   let jwt: { signAsync: jest.Mock }
-  let redis: { set: jest.Mock; get: jest.Mock; del: jest.Mock }
+  let redis: { set: jest.Mock; get: jest.Mock; del: jest.Mock; incr: jest.Mock }
   let notifications: { send: jest.Mock }
   let features: { enabledKeys: jest.Mock; isEnabled: jest.Mock }
   let mail: { isConfigured: jest.Mock; send: jest.Mock }
@@ -49,7 +49,7 @@ describe('AuthService', () => {
     jwt = {
       signAsync: jest.fn().mockResolvedValue('signed-token'),
     }
-    redis = { set: jest.fn(), get: jest.fn().mockResolvedValue(null), del: jest.fn() }
+    redis = { set: jest.fn(), get: jest.fn().mockResolvedValue(null), del: jest.fn(), incr: jest.fn().mockResolvedValue(1) }
     notifications = { send: jest.fn() }
     features = {
       enabledKeys: jest.fn().mockResolvedValue(['groups', 'chat']),
@@ -131,8 +131,46 @@ describe('AuthService', () => {
 
       expect(res.accessToken).toBeTruthy()
       expect(prisma.user.findMany).toHaveBeenCalledWith({
-        where: { phone: '+992901112233', isActive: true },
+        where: {
+          phone: { in: expect.arrayContaining(['+992901112233', '992901112233', '901112233']) },
+          isActive: true,
+        },
       })
+    })
+
+    it('вход по телефону: номер, набранный как попало («90 111 22 33»), находит аккаунт', async () => {
+      const hash = await bcrypt.hash('secret123', 4)
+      prisma.user.findMany.mockResolvedValue([{ ...fakeUser, passwordHash: hash }])
+      prisma.user.update.mockResolvedValue(fakeUser)
+      prisma.refreshToken.create.mockResolvedValue({})
+
+      await service.login({ phone: ' 90 111 22 33 ', password: 'secret123' }, {})
+
+      const where = prisma.user.findMany.mock.calls[0][0].where
+      expect(where.phone.in).toEqual(expect.arrayContaining(['90 111 22 33', '+992901112233']))
+    })
+
+    it('вход по телефону: 10 неверных попыток закрывают вход на 15 минут, верный пароль счётчик сбрасывает', async () => {
+      const hash = await bcrypt.hash('right', 4)
+      prisma.user.findMany.mockResolvedValue([{ ...fakeUser, passwordHash: hash }])
+
+      // неверный пароль: счётчик растёт, ключ один и тот же для любого написания номера
+      redis.get.mockResolvedValue(3)
+      await expect(service.login({ phone: '90 111 22 33', password: 'wrong' }, {})).rejects.toThrow(UnauthorizedException)
+      expect(redis.set).toHaveBeenCalledWith('phone-login-fails:+992901112233', 4, 900)
+
+      // лимит исчерпан: даже верный пароль не принимается и до базы не доходим
+      prisma.user.findMany.mockClear()
+      redis.get.mockResolvedValue(10)
+      await expect(service.login({ phone: '+992901112233', password: 'right' }, {})).rejects.toThrow(/Слишком много/)
+      expect(prisma.user.findMany).not.toHaveBeenCalled()
+
+      // верный пароль: счётчик сброшен
+      redis.get.mockResolvedValue(2)
+      prisma.user.update.mockResolvedValue(fakeUser)
+      prisma.refreshToken.create.mockResolvedValue({})
+      await service.login({ phone: '+992901112233', password: 'right' }, {})
+      expect(redis.del).toHaveBeenCalledWith('phone-login-fails:+992901112233')
     })
 
     it('вход по телефону: один номер в двух школах — выбирается тот, чей пароль подошёл', async () => {
@@ -211,18 +249,18 @@ describe('AuthService', () => {
 
       it('неверный пароль: 401 и счётчик попыток растёт', async () => {
         prisma.user.findUnique.mockResolvedValue(await studentRow())
-        redis.get.mockResolvedValue(3)
+        redis.incr.mockResolvedValue(4)
 
         await expect(service.login({ login: 'st4k9x2m', password: 'wrong' }, {})).rejects.toThrow(
           /Неверный логин или пароль/,
         )
-        expect(redis.set).toHaveBeenCalledWith('student-login-fails:stu1', 4, 900)
+        expect(redis.incr).toHaveBeenCalledWith('student-login-fails:stu1', 900)
         expect(jwt.signAsync).not.toHaveBeenCalled()
       })
 
       it('10 неверных попыток закрывают вход даже с верным паролем', async () => {
         prisma.user.findUnique.mockResolvedValue(await studentRow())
-        redis.get.mockResolvedValue(10)
+        redis.incr.mockResolvedValue(11)
 
         await expect(service.login({ login: 'st4k9x2m', password: 'abcd2345' }, {})).rejects.toThrow(
           /Слишком много неверных попыток/,
@@ -458,54 +496,99 @@ describe('AuthService', () => {
     })
   })
 
-  describe('changeEmail', () => {
-    const setup = async (patch: Record<string, unknown> = {}) => {
-      const hash = await bcrypt.hash('old-password-1', 4)
-      prisma.user.findUnique.mockImplementation(async ({ where }: { where: { id?: string; email?: string } }) =>
-        where.id === 'u1' ? { ...fakeUser, passwordHash: hash, ...patch } : null,
-      )
-      prisma.user.update.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({ ...fakeUser, ...data }))
+  describe('лимит попыток входа сотрудника', () => {
+    it('после 10 попыток с одного адреса вход закрыт даже с верным паролем', async () => {
+      prisma.user.findUnique.mockResolvedValue({ ...fakeUser, passwordHash: await bcrypt.hash('Secret123', 4) })
+      redis.incr.mockResolvedValue(11)
+      await expect(service.login({ email: 'admin@kg.tj', password: 'Secret123' }, { ip: '1.2.3.4' })).rejects.toMatchObject({
+        status: 429,
+      })
+      expect(jwt.signAsync).not.toHaveBeenCalled()
+    })
+
+    it('счётчик ведётся и по адресу+IP, и по аккаунту; успешный вход сбрасывает счётчик адреса+IP', async () => {
+      prisma.user.findUnique.mockResolvedValue({ ...fakeUser, passwordHash: await bcrypt.hash('Secret123', 4) })
       prisma.refreshToken.create.mockResolvedValue({})
-    }
-    const dto = { currentPassword: 'old-password-1', newEmail: 'New@School.TJ' }
-
-    it('меняет email: в нижнем регистре, выдаётся новый токен с новым адресом', async () => {
-      await setup()
-
-      const res = await service.changeEmail('u1', dto, {})
-
-      expect(prisma.user.update.mock.calls[0][0]).toEqual({ where: { id: 'u1' }, data: { email: 'new@school.tj' } })
-      expect(res.user.email).toBe('new@school.tj')
-      expect(jwt.signAsync.mock.calls[0][0]).toMatchObject({ email: 'new@school.tj' })
+      await service.login({ email: 'Admin@kg.tj ', password: 'Secret123' }, { ip: '1.2.3.4' })
+      expect(redis.incr).toHaveBeenCalledWith('login-fails:ip:admin@kg.tj:1.2.3.4', 900)
+      expect(redis.incr).toHaveBeenCalledWith('login-fails:acct:admin@kg.tj', 900)
+      expect(redis.del).toHaveBeenCalledWith('login-fails:ip:admin@kg.tj:1.2.3.4')
     })
 
-    it('неверный текущий пароль → 400 (не 401), email не меняется', async () => {
-      await setup()
-      await expect(service.changeEmail('u1', { ...dto, currentPassword: 'wrong' }, {})).rejects.toThrow(BadRequestException)
-      expect(prisma.user.update).not.toHaveBeenCalled()
+    it('общий лимит на аккаунт (подбор с разных адресов) тоже закрывает вход', async () => {
+      prisma.user.findUnique.mockResolvedValue({ ...fakeUser, passwordHash: await bcrypt.hash('Secret123', 4) })
+      redis.incr.mockImplementation(async (key: string) => (key.startsWith('login-fails:acct:') ? 61 : 1))
+      await expect(service.login({ email: 'admin@kg.tj', password: 'Secret123' }, { ip: '9.9.9.9' })).rejects.toMatchObject({
+        status: 429,
+      })
+    })
+  })
+
+  describe('refresh — обновление входа', () => {
+    const raw = 'refresh-raw-token'
+    const hash = createHash('sha256').update(raw).digest('hex')
+    const stored = (over: Record<string, unknown> = {}) => ({
+      id: 'rt1',
+      userId: 'u1',
+      jti: 'j1',
+      tokenHash: hash,
+      expiresAt: new Date(Date.now() + 86_400_000),
+      revokedAt: null,
+      ...over,
+    })
+    const payload = { sub: 'u1', jti: 'j1', raw }
+
+    it('обычное обновление: старый токен закрыт одним условным запросом, выдана новая пара', async () => {
+      prisma.refreshToken.findUnique.mockResolvedValue(stored())
+      prisma.refreshToken.updateMany.mockResolvedValue({ count: 1 })
+      prisma.refreshToken.create.mockResolvedValue({})
+      prisma.user.findUnique.mockResolvedValue(fakeUser)
+      const res = await service.refresh(payload, {})
+      expect(res.accessToken).toBe('signed-token')
+      expect(prisma.refreshToken.updateMany).toHaveBeenCalledWith({
+        where: { id: 'rt1', revokedAt: null },
+        data: { revokedAt: expect.any(Date) },
+      })
+      expect(redis.set).toHaveBeenCalledWith('rt:rotated:j1', expect.any(Number), expect.any(Number))
     })
 
-    it('не настоящий адрес (служебный .local, мусор) → 400', async () => {
-      await setup()
-      await expect(service.changeEmail('u1', { ...dto, newEmail: 'st1@students.local' }, {})).rejects.toThrow(/настоящий email/)
-      await expect(service.changeEmail('u1', { ...dto, newEmail: 'не-почта' }, {})).rejects.toThrow(/настоящий email/)
-      expect(prisma.user.update).not.toHaveBeenCalled()
+    it('отключённый пользователь новых токенов не получает, остальные его токены закрываются', async () => {
+      prisma.refreshToken.findUnique.mockResolvedValue(stored())
+      prisma.refreshToken.updateMany.mockResolvedValue({ count: 1 })
+      prisma.user.findUnique.mockResolvedValue({ ...fakeUser, isActive: false })
+      await expect(service.refresh(payload, {})).rejects.toThrow(UnauthorizedException)
+      expect(prisma.refreshToken.create).not.toHaveBeenCalled()
+      expect(prisma.refreshToken.updateMany).toHaveBeenLastCalledWith({
+        where: { userId: 'u1', revokedAt: null },
+        data: { revokedAt: expect.any(Date) },
+      })
     })
 
-    it('тот же email → 400; чужой занятый → 409', async () => {
-      await setup()
-      await expect(service.changeEmail('u1', { ...dto, newEmail: 'ADMIN@kg.tj' }, {})).rejects.toThrow(/уже ваш/)
-
-      prisma.user.findUnique.mockImplementation(async ({ where }: { where: { id?: string; email?: string } }) =>
-        where.id === 'u1' ? { ...fakeUser, passwordHash: await bcrypt.hash('old-password-1', 4) } : { id: 'someone' },
-      )
-      await expect(service.changeEmail('u1', dto, {})).rejects.toThrow(ConflictException)
-      expect(prisma.user.update).not.toHaveBeenCalled()
+    it('параллельный запрос, проигравший гонку, получает отказ и токенов не выдаёт', async () => {
+      prisma.refreshToken.findUnique.mockResolvedValue(stored())
+      prisma.refreshToken.updateMany.mockResolvedValue({ count: 0 })
+      await expect(service.refresh(payload, {})).rejects.toThrow(UnauthorizedException)
+      expect(prisma.refreshToken.create).not.toHaveBeenCalled()
     })
 
-    it('ученик → 400 с подсказкой про ссылку', async () => {
-      await setup({ role: 'STUDENT' })
-      await expect(service.changeEmail('u1', dto, {})).rejects.toThrow(/личной ссылке/)
+    it('старый токен предъявлен повторно спустя время: закрываются все сессии пользователя', async () => {
+      prisma.refreshToken.findUnique.mockResolvedValue(stored({ revokedAt: new Date() }))
+      redis.get.mockResolvedValue(Date.now() - 60_000)
+      prisma.refreshToken.updateMany.mockResolvedValue({ count: 2 })
+      await expect(service.refresh(payload, {})).rejects.toThrow(UnauthorizedException)
+      expect(prisma.refreshToken.updateMany).toHaveBeenCalledWith({
+        where: { userId: 'u1', revokedAt: null },
+        data: { revokedAt: expect.any(Date) },
+      })
+    })
+
+    it('повтор через секунды (две вкладки) или токен закрыт выходом: отказ, но чужие сессии целы', async () => {
+      prisma.refreshToken.findUnique.mockResolvedValue(stored({ revokedAt: new Date() }))
+      redis.get.mockResolvedValue(Date.now() - 2_000)
+      await expect(service.refresh(payload, {})).rejects.toThrow(UnauthorizedException)
+      redis.get.mockResolvedValue(null)
+      await expect(service.refresh(payload, {})).rejects.toThrow(UnauthorizedException)
+      expect(prisma.refreshToken.updateMany).not.toHaveBeenCalled()
     })
   })
 
@@ -680,8 +763,8 @@ describe('AuthService', () => {
         expiresAt: new Date(Date.now() + 86400000),
         tokenHash: hashToken(raw),
       })
-      prisma.refreshToken.update.mockResolvedValue({})
-      prisma.user.findUniqueOrThrow.mockResolvedValue(fakeUser)
+      prisma.refreshToken.updateMany.mockResolvedValue({ count: 1 })
+      prisma.user.findUnique.mockResolvedValue(fakeUser)
       prisma.refreshToken.create.mockResolvedValue({})
 
       const res = await service.refresh(
@@ -691,8 +774,8 @@ describe('AuthService', () => {
 
       expect(res.accessToken).toBe('signed-token')
       // Старый токен помечен revoked
-      expect(prisma.refreshToken.update).toHaveBeenCalledWith({
-        where: { id: 'rt1' },
+      expect(prisma.refreshToken.updateMany).toHaveBeenCalledWith({
+        where: { id: 'rt1', revokedAt: null },
         data: expect.objectContaining({ revokedAt: expect.any(Date) }),
       })
     })
@@ -754,6 +837,18 @@ describe('AuthService', () => {
 
       expect(res.ok).toBe(true)
       expect(notifications.send).not.toHaveBeenCalled()
+    })
+
+    it('по телефону: номер, набранный как попало, находит родителя без почты — запрос уходит администраторам', async () => {
+      prisma.user.findFirst.mockResolvedValue({ ...fakeUser, role: 'PARENT', email: 'parent-sms-mother-x@parents.local' })
+      prisma.user.findMany.mockResolvedValue([{ id: 'a1' }])
+
+      await service.requestPasswordReset({ phone: ' 92 123 45 67 ' })
+
+      expect(prisma.user.findFirst.mock.calls[0][0].where.phone.in).toEqual(
+        expect.arrayContaining(['92 123 45 67', '+992921234567']),
+      )
+      expect(notifications.send).toHaveBeenCalledWith('a1', expect.objectContaining({ title: 'Запрос на сброс пароля' }))
     })
 
     it('не ходит в БД, если не указан ни email, ни телефон', async () => {

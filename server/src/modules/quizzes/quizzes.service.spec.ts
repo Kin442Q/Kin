@@ -2,6 +2,7 @@ import { BadRequestException, ForbiddenException, NotFoundException } from '@nes
 
 import { QuizzesService } from './quizzes.service'
 import type { PrismaService } from '../../infrastructure/prisma/prisma.service'
+import { ClassAccessService } from '../class-access/class-access.service'
 import { createPrismaMock, PrismaMock } from '../../test-utils/prisma-mock'
 import type { AuthUser } from '../../common/types/jwt-payload'
 
@@ -40,7 +41,10 @@ describe('QuizzesService', () => {
 
   beforeEach(() => {
     prisma = createPrismaMock()
-    service = new QuizzesService(prisma as unknown as PrismaService)
+    service = new QuizzesService(
+      prisma as unknown as PrismaService,
+      new ClassAccessService(prisma as unknown as PrismaService),
+    )
     prisma.$transaction.mockImplementation(async (ops: unknown[]) => Promise.all(ops))
   })
 
@@ -138,6 +142,30 @@ describe('QuizzesService', () => {
         service.create(teacher, { title: 'x', examTrackId: 'foreign', questions: [goodQuestion] }),
       ).rejects.toThrow(NotFoundException)
       expect(prisma.quiz.create).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('предмет учителя', () => {
+    // предмет в школе есть, но этому учителю его не открывали
+    beforeEach(() => {
+      prisma.subject.findFirst.mockImplementation(async ({ where }: { where: { teachers?: unknown } }) =>
+        where.teachers ? null : { id: 's2' },
+      )
+    })
+
+    it('квиз по чужому предмету учитель не создаёт', async () => {
+      await expect(
+        service.create(teacher, { title: 'К', subjectId: 's2', questions: [goodQuestion] }),
+      ).rejects.toThrow(ForbiddenException)
+      expect(prisma.quiz.create).not.toHaveBeenCalled()
+    })
+
+    it('прежний предмет своего квиза сохраняется, даже если доступ к нему закрыли', async () => {
+      prisma.quiz.findUnique.mockResolvedValue(dbQuiz({ subjectId: 's2' }))
+      prisma.quiz.update.mockResolvedValue({ id: 'qz1' })
+      await expect(service.update(teacher, 'qz1', { title: 'Новое', subjectId: 's2' })).resolves.toBeDefined()
+      prisma.quiz.findUnique.mockResolvedValue(dbQuiz({ subjectId: 's1' }))
+      await expect(service.update(teacher, 'qz1', { subjectId: 's2' })).rejects.toThrow(ForbiddenException)
     })
   })
 
@@ -306,6 +334,33 @@ describe('QuizzesService', () => {
 
       await expect(service.results(adminOther, 'qz1')).rejects.toThrow(ForbiddenException)
       await expect(service.results(student, 'qz1')).rejects.toThrow(ForbiddenException)
+    })
+
+    it('results: учитель получает только учеников своих классов, админ — всех', async () => {
+      prisma.quiz.findUnique.mockResolvedValue(dbQuiz())
+      prisma.quizAttempt.findMany.mockResolvedValue([])
+      prisma.user.findUnique.mockResolvedValue({ groupId: 'g1', teachingGroups: [{ id: 'g2' }, { id: 'g3' }] })
+
+      await service.results(teacher, 'qz1')
+      expect(prisma.quizAttempt.findMany.mock.calls[0][0].where).toEqual({
+        quizId: 'qz1',
+        student: { groupId: { in: ['g1', 'g2', 'g3'] } },
+      })
+
+      await service.results(admin, 'qz1')
+      expect(prisma.quizAttempt.findMany.mock.calls[1][0].where).toEqual({ quizId: 'qz1' })
+    })
+
+    it('results: учитель без классов не видит никого', async () => {
+      prisma.quiz.findUnique.mockResolvedValue(dbQuiz())
+      prisma.quizAttempt.findMany.mockResolvedValue([])
+      prisma.user.findUnique.mockResolvedValue({ groupId: null, teachingGroups: [] })
+
+      await expect(service.results(teacher, 'qz1')).resolves.toEqual([])
+      expect(prisma.quizAttempt.findMany.mock.calls[0][0].where).toEqual({
+        quizId: 'qz1',
+        student: { groupId: { in: [] } },
+      })
     })
 
     it('myAttempts: только свои попытки, с процентом', async () => {

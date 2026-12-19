@@ -1,4 +1,11 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common'
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  HttpException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common'
 import bcrypt from 'bcryptjs'
 
 import { PrismaService } from '../../infrastructure/prisma/prisma.service'
@@ -6,7 +13,12 @@ import type { AuthUser } from '../../common/types/jwt-payload'
 import { randomPassword } from '../../common/random-password'
 import { MailService, type MailResult } from '../mail/mail.service'
 import { inviteEmail, resetEmail } from '../mail/mail-templates'
-import { PasswordTokensService, isRealEmail } from '../password-tokens/password-tokens.service'
+import {
+  PasswordTokensService,
+  SEND_COOLDOWN_SECONDS,
+  isRealEmail,
+  resendTooSoon,
+} from '../password-tokens/password-tokens.service'
 
 /** Почему письмо не ушло: почта не настроена, провайдер отклонил, нет связи. */
 export type MailFailure = Extract<MailResult, { sent: false }>['reason']
@@ -17,8 +29,16 @@ export type MailFailure = Extract<MailResult, { sent: false }>['reason']
  * отправить приглашение ещё раз — пароль он не получает и не вводит.
  */
 export type AccessGrant =
-  | { sent: true; email: string }
-  | { sent: false; email: string; reason: MailFailure; detail?: string }
+  | {
+      sent: true
+      email: string
+      /** Какая ссылка ушла (приглашение или смена пароля) и сколько часов она живёт: экран пишет это человеку. */
+      purpose: 'INVITE' | 'RESET'
+      hours: number
+      /** Через сколько секунд можно отправить письмо ещё раз. */
+      resendAfter: number
+    }
+  | { sent: false; email: string; reason: MailFailure; detail?: string; resendAfter: number }
 
 interface Account {
   id: string
@@ -73,22 +93,69 @@ export class AccessService {
   /**
    * Отправить человеку письмо с одноразовой ссылкой, по которой он задаёт пароль.
    * Письмо не критичный путь: не ушло — аккаунт остаётся, а админ видит причину и может повторить.
+   * С `cooldownSeconds` держит паузу между письмами одному человеку: слишком рано — 429 (его не прячем).
    */
-  async deliver(account: Account, purpose: 'INVITE' | 'RESET' = 'INVITE'): Promise<AccessGrant> {
+  async deliver(
+    account: Account,
+    purpose: 'INVITE' | 'RESET' = 'INVITE',
+    opts?: { cooldownSeconds?: number },
+  ): Promise<AccessGrant> {
     let sent: MailResult
+    let issued: { token: string; hours: number } | null = null
     try {
-      const { link, hours } = await this.passwordTokens.issue(account.id, purpose)
+      const { token, link, hours } = await this.passwordTokens.issue(account.id, purpose, opts)
+      issued = { token, hours }
       const template = purpose === 'INVITE' ? inviteEmail : resetEmail
       sent = await this.mail.send({
         to: account.email,
         ...template({ name: account.fullName, link, hours }),
       })
-    } catch {
+    } catch (e) {
+      // «слишком рано» — не сбой: человек должен узнать, сколько ждать
+      if (e instanceof HttpException && e.getStatus() === 429) throw e
       // сбой базы при выдаче ссылки не должен ронять уже созданный аккаунт
       sent = { sent: false, reason: 'NETWORK' }
     }
-    if (sent.sent) return { sent: true, email: account.email }
-    return { sent: false, email: account.email, reason: sent.reason, detail: sent.detail }
+    if (sent.sent && issued) {
+      return { sent: true, email: account.email, purpose, hours: issued.hours, resendAfter: SEND_COOLDOWN_SECONDS }
+    }
+    // Не ушло: этой ссылки у человека нет, поэтому она не должна занимать паузу перед повтором.
+    if (issued) await this.passwordTokens.discard(issued.token)
+    const failure: { reason: MailFailure; detail?: string } = sent.sent ? { reason: 'NETWORK' } : sent
+    return { sent: false, email: account.email, reason: failure.reason, detail: failure.detail, resendAfter: 0 }
+  }
+
+  /**
+   * Не чаще раза в минуту на человека: письма не должны идти подряд и засыпать чужой ящик.
+   * Слишком рано — 429 с retryAfter (секунды до следующей отправки).
+   */
+  async assertCanResend(userId: string): Promise<void> {
+    const wait = await this.passwordTokens.cooldownLeft(userId)
+    if (wait > 0) throw resendTooSoon(wait)
+  }
+
+  /**
+   * Админ меняет email человеку из своей школы (например, у учителя новая почта, а к старой доступа нет).
+   * Проверяет новый адрес и возвращает его в нижнем регистре; null — менять нечего (пусто или тот же адрес).
+   * Письмо со ссылкой на НОВЫЙ адрес отправляет вызывающий через `deliver`: пароль человек задаёт сам.
+   */
+  async checkEmailChange(
+    actor: { sub?: string },
+    target: { id: string; email: string },
+    raw: string | null | undefined,
+  ): Promise<string | null> {
+    const clean = String(raw ?? '').trim()
+    if (!clean) return null
+    const email = requireInviteEmail(clean)
+    if (email === target.email.toLowerCase()) return null
+    if (actor.sub && target.id === actor.sub) {
+      throw new BadRequestException('Свой email меняйте в «Настройках»: там нужны пароль и подтверждение письмом')
+    }
+    const taken = await this.prisma.user.findUnique({ where: { email }, select: { id: true } })
+    if (taken && taken.id !== target.id) {
+      throw new ConflictException(`Пользователь с email ${email} уже существует`)
+    }
+    return email
   }
 
   /**
@@ -110,7 +177,9 @@ export class AccessService {
     if (!isRealEmail(target.email)) {
       throw new BadRequestException('У этого человека не указан email — сначала добавьте почту в его карточке')
     }
+    await this.assertCanResend(target.id)
     // Тот, кто ни разу не входил, получает приглашение; остальные — ссылку для смены пароля.
-    return this.deliver(target, target.lastLoginAt ? 'RESET' : 'INVITE')
+    // Пауза держится ещё раз внутри выдачи ссылки — под замком на человеке, чтобы пачка одновременных нажатий не обошла её.
+    return this.deliver(target, target.lastLoginAt ? 'RESET' : 'INVITE', { cooldownSeconds: SEND_COOLDOWN_SECONDS })
   }
 }

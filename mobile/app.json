@@ -2,7 +2,7 @@
   "expo": {
     "name": "Мактаби ман",
     "slug": "maktabi-man",
-    "version": "1.0.0",
+    "version": "1.0.4",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -13,8 +13,12 @@
       "backgroundColor": "#FFE4D6"
     },
     "ios": {
-      "supportsTablet": true,
-      "bundleIdentifier": "cyou.tahlilgar.maktabiman"
+      "supportsTablet": false,
+      "bundleIdentifier": "cyou.tahlilgar.maktabiman",
+      "buildNumber": "6",
+      "config": {
+        "usesNonExemptEncryption": false
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -23,13 +27,30 @@
       },
       "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false,
-      "package": "cyou.tahlilgar.maktabiman"
+      "package": "cyou.tahlilgar.maktabiman",
+      "versionCode": 8
     },
     "web": {
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
-      "expo-font"
+      "expo-font",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/notification-icon.png",
+          "color": "#0D7A7C",
+          "defaultChannel": "default"
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Камера нужна, чтобы прочитать QR-код с карточки ученика и войти без пароля.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
+      ]
     ],
     "scheme": "maktabiman",
     "owner": "qutbiddin",

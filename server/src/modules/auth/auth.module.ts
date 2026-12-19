@@ -9,6 +9,7 @@ import { JwtRefreshStrategy } from './strategies/jwt-refresh.strategy'
 import { NotificationsModule } from '../notifications/notifications.module'
 import { FeaturesModule } from '../features/features.module'
 import { MailModule } from '../mail/mail.module'
+import { EmailChangeModule } from '../email-change/email-change.module'
 import { PasswordTokensModule } from '../password-tokens/password-tokens.module'
 import { StudentLinksModule } from '../student-links/student-links.module'
 
@@ -19,6 +20,7 @@ import { StudentLinksModule } from '../student-links/student-links.module'
     NotificationsModule,
     FeaturesModule,
     MailModule,
+    EmailChangeModule,
     PasswordTokensModule,
     StudentLinksModule,
   ],

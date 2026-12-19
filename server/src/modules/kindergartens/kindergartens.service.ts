@@ -277,8 +277,9 @@ export class KindergartensService {
     if (user.role !== 'ADMIN' && user.role !== 'SUPER_ADMIN') {
       throw new ForbiddenException('Доступ только для администратора')
     }
-    // Район школы назначает владелец платформы; директор правит остальное (и шкалу оценок).
-    const { districtId: _ignored, ...own } = dto
+    // Район школы назначает владелец платформы, включать и отключать школу — тоже он; директор правит остальное
+    // (и шкалу оценок).
+    const { districtId: _ignored, isActive: _ignoredActive, ...own } = dto
     return this.applyUpdate(user.kindergartenId, own)
   }
 

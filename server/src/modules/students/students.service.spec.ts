@@ -94,6 +94,28 @@ describe('StudentsService', () => {
       )
     })
 
+    it('выпустившиеся и отчисленные (ARCHIVED) в списке по умолчанию не показываются', async () => {
+      prisma.student.findMany.mockResolvedValue([])
+      await service.findAll(adminK1, {})
+
+      expect(prisma.student.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({ status: { not: 'ARCHIVED' } }),
+        }),
+      )
+    })
+
+    it('но их можно запросить явно: ?status=ARCHIVED', async () => {
+      prisma.student.findMany.mockResolvedValue([])
+      await service.findAll(adminK1, { status: 'ARCHIVED' })
+
+      expect(prisma.student.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({ status: 'ARCHIVED' }),
+        }),
+      )
+    })
+
     it('ADMIN может фильтровать по группе своего садика', async () => {
       prisma.student.findMany.mockResolvedValue([])
       await service.findAll(adminK1, { groupId: 'g2' })
@@ -133,21 +155,29 @@ describe('StudentsService', () => {
       ).rejects.toThrow(NotFoundException)
     })
 
-    it('TEACHER принудительно использует свою groupId', async () => {
-      prisma.group.findUnique.mockResolvedValue({
-        id: 'g1',
-        kindergartenId: 'k1',
-      })
+    it('TEACHER добавляет ученика в тот из своих классов, который выбрал', async () => {
+      prisma.user.findUnique.mockResolvedValue({ groupId: 'g1', teachingGroups: [{ id: 'g2' }] })
+      prisma.group.findUnique.mockResolvedValue({ id: 'g2', kindergartenId: 'k1' })
       prisma.student.create.mockResolvedValue({})
 
-      await service.create(
-        { ...baseStudentDto, groupId: 'g999' } as any,
-        teacherK1,
-      )
+      await service.create({ ...baseStudentDto, groupId: 'g2' } as any, teacherK1)
 
       expect(prisma.student.create).toHaveBeenCalledWith({
-        data: expect.objectContaining({ groupId: 'g1' }),
+        data: expect.objectContaining({ groupId: 'g2' }),
       })
+    })
+
+    it('TEACHER: чужой класс — 403, ученик никуда не записывается', async () => {
+      await expect(
+        service.create({ ...baseStudentDto, groupId: 'g999' } as any, teacherK1),
+      ).rejects.toThrow(ForbiddenException)
+      expect(prisma.student.create).not.toHaveBeenCalled()
+    })
+
+    it('TEACHER без открытых классов добавить не может', async () => {
+      prisma.user.findUnique.mockResolvedValue({ groupId: null, teachingGroups: [] })
+      await expect(service.create(baseStudentDto as any, teacherK1)).rejects.toThrow(ForbiddenException)
+      expect(prisma.student.create).not.toHaveBeenCalled()
     })
 
     it('создаёт студента с привязкой к садику', async () => {
@@ -210,6 +240,23 @@ describe('StudentsService', () => {
       await expect(
         service.update('s1', { groupId: 'g2' } as any, teacherK1),
       ).rejects.toThrow(ForbiddenException)
+    })
+
+    it('администратор не переводит ученика в класс другой школы: 404, запись не меняется', async () => {
+      prisma.student.findUnique.mockResolvedValue({ id: 's1', groupId: 'g1', kindergartenId: 'k1' })
+      prisma.group.findUnique.mockResolvedValue({ id: 'gX', kindergartenId: 'k2' })
+      await expect(service.update('s1', { groupId: 'gX' } as any, adminK1)).rejects.toThrow(NotFoundException)
+      prisma.group.findUnique.mockResolvedValue(null)
+      await expect(service.update('s1', { groupId: 'nope' } as any, adminK1)).rejects.toThrow(NotFoundException)
+      expect(prisma.student.update).not.toHaveBeenCalled()
+    })
+
+    it('перевод в другой класс своей школы проходит', async () => {
+      prisma.student.findUnique.mockResolvedValue({ id: 's1', groupId: 'g1', kindergartenId: 'k1' })
+      prisma.group.findUnique.mockResolvedValue({ id: 'g2', kindergartenId: 'k1' })
+      prisma.student.update.mockResolvedValue({})
+      await service.update('s1', { groupId: 'g2' } as any, adminK1)
+      expect(prisma.student.update).toHaveBeenCalled()
     })
 
     it('обновляет ученика своего садика', async () => {

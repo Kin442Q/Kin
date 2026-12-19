@@ -9,7 +9,8 @@ import type { AuthUser } from '../../common/types/jwt-payload'
 /**
  * Сообщения сотрудников родителям конкретного ученика («ребёнок не сделал
  * ДЗ», «пропускает занятия»…). Если в школе включён чат — это обычное
- * сообщение в общий канал (родитель может ответить; уходит пуш и Telegram),
+ * сообщение: у учителя — в его личную переписку с родителем, у администрации —
+ * в канал «Администрация» (родитель может ответить; уходит пуш),
  * иначе — только пуш-уведомление.
  *
  * Доступ сотрудника к ученику проверяет вызывающий (ClassAccessService).
@@ -23,7 +24,7 @@ export class ParentNoticeService {
     private readonly features: FeaturesService,
   ) {}
 
-  /** Активные родители учеников: studentId → id родителей (M:N + legacy childId). */
+  /** Активные родители учеников: studentId → id родителей (основной ребёнок — childId, дополнительные — extraKids). */
   async parentIdsByStudent(studentIds: string[]): Promise<Map<string, string[]>> {
     const result = new Map<string, Set<string>>(studentIds.map((id) => [id, new Set()]))
     if (studentIds.length === 0) return new Map()
@@ -31,14 +32,18 @@ export class ParentNoticeService {
     const [students, legacy] = await Promise.all([
       this.prisma.student.findMany({
         where: { id: { in: studentIds } },
-        select: { id: true, parents: { where: { isActive: true }, select: { id: true } } },
+        select: {
+          id: true,
+          parents: { where: { isActive: true }, select: { id: true } },
+          extraParents: { where: { isActive: true }, select: { id: true } },
+        },
       }),
       this.prisma.user.findMany({
         where: { role: 'PARENT', isActive: true, childId: { in: studentIds } },
         select: { id: true, childId: true },
       }),
     ])
-    for (const s of students) for (const p of s.parents) result.get(s.id)?.add(p.id)
+    for (const s of students) for (const p of [...s.parents, ...s.extraParents]) result.get(s.id)?.add(p.id)
     for (const l of legacy) if (l.childId) result.get(l.childId)?.add(l.id)
 
     return new Map([...result].map(([id, set]) => [id, [...set]]))

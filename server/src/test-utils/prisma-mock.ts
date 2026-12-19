@@ -16,6 +16,7 @@ interface MockModel {
   findMany: AnyFn
   create: AnyFn
   createMany: AnyFn
+  createManyAndReturn: AnyFn
   update: AnyFn
   updateMany: AnyFn
   upsert: AnyFn
@@ -35,6 +36,7 @@ function model(): MockModel {
     findMany: jest.fn(),
     create: jest.fn(),
     createMany: jest.fn(),
+    createManyAndReturn: jest.fn(),
     update: jest.fn(),
     updateMany: jest.fn(),
     upsert: jest.fn(),
@@ -69,6 +71,7 @@ export function createPrismaMock() {
     phoneChatLink: model(),
     refreshToken: model(),
     passwordToken: model(),
+    emailChange: model(),
     notification: model(),
     auditLog: model(),
     salary: model(),
@@ -88,11 +91,17 @@ export function createPrismaMock() {
     viewerScope: model(),
     storedFile: model(),
     lessonMaterial: model(),
+    lessonAbsence: model(),
     examTrack: model(),
     quiz: model(),
     quizQuestion: model(),
     quizAttempt: model(),
     gameScore: model(),
+    term: model(),
+    termGrade: model(),
+    parentVerdict: model(),
+    verdictConfig: model(),
+    timeEntry: model(),
     $transaction,
     $queryRaw: jest.fn(),
     $disconnect: jest.fn(),

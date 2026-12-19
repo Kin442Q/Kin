@@ -39,6 +39,12 @@ describe('education report methodology',()=>{
     expect(report.summary.average).toBe(5.33)
     expect(report.summary.studentsWithPoor).toBe(1)
   })
+  it('counts half marks from retellings (6,5) instead of reporting them as out of scale',()=>{
+    const report=buildEducationReport(input({scale:'ten',thresholds:{pass:5,quality:7,excellent:9},grades:[grade(4.5),grade(6.5),grade(8.5)]}))
+    expect(report.dataQuality.excludedGrades).toBe(0)
+    expect(report.summary).toMatchObject({average:6.5,poor:1,quality:1,excellent:0})
+    expect(report.support[0].subjectSupport[0].lowMarks).toEqual([{value:4.5,date:'2026-11-03'}])
+  })
   it('excludes out-of-scale values and exposes the exclusion count',()=>{
     const report=buildEducationReport(input({scale:'five',grades:[grade(9),grade(4)]}))
     expect(report.dataQuality.excludedGrades).toBe(1)

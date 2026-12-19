@@ -4,6 +4,15 @@
  * фильтруют по childId / Student.parents[].
  */
 import { http } from './http'
+import type { StudentTermReport } from './termGradesApi'
+
+/** Отметка посещаемости за день (дата приходит как UTC-полночь). */
+export interface AttendanceDay {
+  date: string
+  status: 'PRESENT' | 'ABSENT' | 'SICK' | 'VACATION'
+  /** Название предмета — когда пропущен один урок, а не весь день. */
+  subject?: string
+}
 
 export interface ParentKid {
   id: string
@@ -87,6 +96,8 @@ export interface ParentGrade {
   subjectId: string
   value: number
   type: 'CLASSWORK' | 'HOMEWORK' | 'CONTROL' | 'EXAM' | 'PROJECT' | 'OTHER'
+  /** Изложение: две оценки, из которых получен итог. */
+  essayParts?: number[]
   date: string
   comment: string | null
   subject?: { id: string; name: string; color: string }
@@ -145,5 +156,20 @@ export const parentApi = {
   homework: (kidId: string) =>
     http
       .get<ParentHomework[]>(`/v1/parent/kids/${kidId}/homework`)
+      .then((r) => r.data),
+  /** Отметки посещаемости ребёнка за период. */
+  attendance: (kidId: string, from: string, to: string) =>
+    http
+      .get<AttendanceDay[]>(`/v1/parent/kids/${kidId}/attendance`, { params: { from, to } })
+      .then((r) => r.data),
+  /** Пропущенные уроки (сам день не пропущен). */
+  lessonAbsences: (kidId: string, from: string, to: string) =>
+    http
+      .get<AttendanceDay[]>(`/v1/parent/kids/${kidId}/lesson-absences`, { params: { from, to } })
+      .then((r) => r.data),
+  /** Итоги четвертей: поставил учитель или расчётные. */
+  termGrades: (kidId: string) =>
+    http
+      .get<StudentTermReport>(`/v1/parent/kids/${kidId}/term-grades`)
       .then((r) => r.data),
 }

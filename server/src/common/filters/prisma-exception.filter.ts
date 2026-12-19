@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client'
 import { Request, Response } from 'express'
 
 import { AlertSink, requestContext } from '../../modules/monitoring/alert-event'
+import { scrubUrl } from '../log-scrub'
 
 /**
  * Превращает Prisma-ошибки в HTTP-ответы. Самые частые коды:
@@ -35,7 +36,7 @@ export class PrismaExceptionFilter implements ExceptionFilter {
 
     if (!known) {
       const req = ctx.getRequest<Request>()
-      this.logger.error(`${req.method} ${req.originalUrl ?? req.url} → база данных ${exception.code}`, exception.stack)
+      this.logger.error(`${req.method} ${scrubUrl(req.originalUrl ?? req.url)} → база данных ${exception.code}`, exception.stack)
       this.alerts?.report({
         source: 'http',
         status: m.status,
@@ -49,7 +50,8 @@ export class PrismaExceptionFilter implements ExceptionFilter {
       statusCode: m.status,
       code: exception.code,
       message: m.message,
-      meta: exception.meta,
+      // Внутренности базы (имена таблиц и полей) клиенту в боевом режиме не отдаём.
+      ...(process.env.NODE_ENV === 'production' ? {} : { meta: exception.meta }),
       timestamp: new Date().toISOString(),
     })
   }

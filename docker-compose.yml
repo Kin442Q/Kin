@@ -19,8 +19,9 @@ services:
       POSTGRES_USER: kg_user
       POSTGRES_PASSWORD: kg_pass
       POSTGRES_DB: kg_db
+    # База и Redis доступны только с этого компьютера, не из сети
     ports:
-      - '5432:5432'
+      - '127.0.0.1:5432:5432'
     volumes:
       - kg_db_data:/var/lib/postgresql/data
     healthcheck:
@@ -35,7 +36,7 @@ services:
     restart: unless-stopped
     command: ['redis-server', '--save', '60', '1']
     ports:
-      - '6379:6379'
+      - '127.0.0.1:6379:6379'
     volumes:
       - kg_redis_data:/data
     healthcheck:

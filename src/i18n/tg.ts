@@ -38,7 +38,7 @@ export const tg: Record<keyof typeof ru, Msg> = {
   'login.forgot': 'Паролро фаромӯш кардед?',
   'login.submit': 'Даромадан',
   'login.hint':
-    'Маъмури мактаб ба email-и шумо даъватнома мефиристад: паролро худатон тавассути истиноди мактуб муқаррар мекунед. Маъмур онро намедонад.',
+    'Маъмури мактаб даъватномаро ба email ё SMS мефиристад. Пароли доимиро худатон муқаррар мекунед — маъмур онро намедонад.',
   'login.forgotTitle': 'Барқарор кардани дастрасӣ',
   'login.forgotBody':
     'Email-еро, ки бо он ворид мешавед, нависед: ба он истинод барои пароли нав меояд. Агар дар ҳисоб email нест, дархостро маъмури мактаб мегирад.',
@@ -227,6 +227,9 @@ export const tg: Record<keyof typeof ru, Msg> = {
     'Дар корти синф роҳбар таъин кунед: ӯ «Маълумоти синф»-ро мебинад.',
   'dash.today.title': 'Имрӯз',
   'dash.today.attendance': 'Ҳозирӣ',
+  'dash.today.markedOf': 'Аз {total} хонандаи қайдшуда {present} ҳозиранд',
+  'dash.today.notMarked': 'Ҳоло қайд нашудааст',
+  'dash.today.loadFailed': 'Бор карда нашуд',
   'dash.today.debtors': 'Қарздорон',
   'dash.events.title': 'Рӯйдодҳо',
   'dash.events.sub': 'Зодрӯзҳо ва хонандагони нав',

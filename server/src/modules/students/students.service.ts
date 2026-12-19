@@ -39,6 +39,16 @@ function normalizeStudent<T extends Record<string, unknown> | null>(s: T): T {
   return { ...s, monthlyFee: decimalToNumber(s.monthlyFee) } as T
 }
 
+/** Что показываем о родительском аккаунте в карточке ученика. */
+const PARENT_VIEW = {
+  id: true,
+  fullName: true,
+  email: true,
+  phone: true,
+  isActive: true,
+  lastLoginAt: true,
+} as const
+
 /** Какие поля аккаунта ученика нужны для выдачи ссылок. */
 const ACCOUNT_SELECT = {
   id: true,
@@ -106,7 +116,8 @@ export class StudentsService {
     } else if (params.groupId) {
       where.groupId = params.groupId
     }
-    if (params.status) where.status = params.status
+    // Выпустившиеся и отчисленные (ARCHIVED) в рабочих списках не показываем, пока их не запросят явно.
+    where.status = params.status ?? { not: 'ARCHIVED' }
 
     const list = await this.prisma.student.findMany({
       where,
@@ -130,10 +141,13 @@ export class StudentsService {
     if (!user.kindergartenId) {
       throw new ForbiddenException('Не привязан к садику')
     }
-    // TEACHER может добавлять только в свою группу.
+    // Учитель добавляет ученика в любой из своих классов; не указал — в основной.
+    // Чужой класс — отказ: молча переносить ученика в другой класс нельзя.
     if (user.role === 'TEACHER') {
-      if (!user.groupId) throw new ForbiddenException('Не назначена группа')
-      dto.groupId = user.groupId
+      const allowed = await this.teacherGroupIds(user)
+      if (allowed.length === 0) throw new ForbiddenException('Не назначена группа')
+      if (!dto.groupId) dto.groupId = allowed[0]
+      else if (!allowed.includes(dto.groupId)) throw new ForbiddenException('Это не ваш класс')
     }
 
     // Проверяем что группа принадлежит этому садику
@@ -189,10 +203,12 @@ export class StudentsService {
     }
 
     const groups = await this.prisma.group.findMany({
-      where: { kindergartenId: user.kindergartenId },
+      // Выпущенный класс «11А (выпуск 2026)» сюда не попадает: импорт идёт только в работающие классы.
+      where: { kindergartenId: user.kindergartenId, isActive: true },
       select: { id: true, name: true },
     })
     const byName = new Map(groups.map((g) => [g.name.trim().toLowerCase(), g.id]))
+    const ownGroupIds = user.role === 'TEACHER' ? await this.teacherGroupIds(user) : []
 
     const created: unknown[] = []
     const errors: Array<{ row: number; name: string; message: string }> = []
@@ -211,12 +227,14 @@ export class StudentsService {
           throw new Error('Некорректная дата рождения (нужен формат ГГГГ-ММ-ДД)')
         }
 
-        // Группа: учитель — только своя; иначе по id или по имени.
+        // Группа: по id или по имени. Учителю без указанного класса — основной;
+        // чужой класс отклонит create().
         let groupId = it.groupId
-        if (user.role === 'TEACHER') {
-          groupId = user.groupId ?? undefined
-        } else if (!groupId && it.groupName) {
+        if (!groupId && it.groupName) {
           groupId = byName.get(it.groupName.trim().toLowerCase())
+        }
+        if (!groupId && user.role === 'TEACHER') {
+          groupId = ownGroupIds[0]
         }
         if (!groupId || !groups.some((g) => g.id === groupId)) {
           throw new Error('Группа/класс не найдена в этом учреждении')
@@ -354,6 +372,16 @@ export class StudentsService {
     if (user.role === 'TEACHER' && dto.groupId && dto.groupId !== existing.groupId) {
       throw new ForbiddenException('Нельзя сменить группу')
     }
+    // Перевод в другой класс — только в класс этой же школы
+    if (dto.groupId && dto.groupId !== existing.groupId) {
+      const target = await this.prisma.group.findUnique({
+        where: { id: dto.groupId },
+        select: { kindergartenId: true },
+      })
+      if (!target || target.kindergartenId !== existing.kindergartenId) {
+        throw new NotFoundException('Группа не найдена')
+      }
+    }
 
     this.logger.log(
       `[students.update] id=${id} monthlyFee=${dto.monthlyFee} (type ${typeof dto.monthlyFee})`,
@@ -421,21 +449,14 @@ export class StudentsService {
     const s = await this.prisma.student.findUnique({
       where: { id: studentId },
       include: {
-        parents: {
-          select: {
-            id: true,
-            fullName: true,
-            email: true,
-            phone: true,
-            isActive: true,
-            lastLoginAt: true,
-          },
-        },
+        parents: { select: PARENT_VIEW },
+        // родители, у которых это второй, третий… ребёнок (один аккаунт на номер держит всех детей номера)
+        extraParents: { select: PARENT_VIEW },
       },
     })
     if (!s) throw new NotFoundException('Ученик не найден')
     await this.assertCanAccess(user, s.groupId, s.kindergartenId)
-    return s.parents
+    return [...s.parents, ...s.extraParents]
   }
 
   async addParent(
@@ -477,9 +498,14 @@ export class StudentsService {
       ) {
         throw new ForbiddenException('Родитель из другого учреждения')
       }
+      // У родителя уже есть другой основной ребёнок — этот добавляется как дополнительный. Иначе привязка через
+      // parents переписала бы childId, и родитель потерял бы первого ребёнка.
+      const hasOtherPrimary = !!existing.childId && existing.childId !== studentId
       await this.prisma.student.update({
         where: { id: studentId },
-        data: { parents: { connect: { id: existing.id } } },
+        data: hasOtherPrimary
+          ? { extraParents: { connect: { id: existing.id } } }
+          : { parents: { connect: { id: existing.id } } },
       })
       return this.serializeParent(existing)
     }
@@ -534,7 +560,7 @@ export class StudentsService {
 
     await this.prisma.student.update({
       where: { id: studentId },
-      data: { parents: { disconnect: { id: parentId } } },
+      data: { parents: { disconnect: { id: parentId } }, extraParents: { disconnect: { id: parentId } } },
     })
 
     // Если у родителя был только этот ребёнок в childId — сбросим

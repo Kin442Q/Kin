@@ -1,6 +1,7 @@
 import { uiLanguage, uiText } from '../i18n/uiText'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
+  Alert,
   Avatar,
   Button,
   Card,
@@ -33,9 +34,11 @@ import ClassFilter, {
 } from '../components/ClassFilter'
 import StatCard from '../components/ui/StatCard'
 import { useDataStore } from '../store/dataStore'
+import TeacherNoAccess, { useTeacherWithoutClasses } from '../components/TeacherNoAccess'
 import { useAuthStore } from '../store/authStore'
 import { useLabels } from '../hooks/useLabels'
 import { cap } from '../lib/labels'
+import { isSchoolDirector } from '../lib/roles'
 import { http } from '../api'
 import type { AttendanceStatus } from '../types'
 
@@ -76,6 +79,17 @@ function fromApi(s: StatusApi): AttendanceStatus {
   return s.toLowerCase() as AttendanceStatus
 }
 
+/** Статус только для чтения; null — на эту дату отметки нет. */
+function StatusTag({ status }: { status: AttendanceStatus | null }) {
+  if (!status) return <Tag>{uiText("Не отмечено")}</Tag>
+  const { color, icon, label } = STATUS_LABEL[status]
+  return (
+    <Tag color={color} icon={icon}>
+      {label}
+    </Tag>
+  )
+}
+
 interface AttendanceApi {
   id: string
   studentId: string
@@ -89,6 +103,7 @@ export default function AttendancePage() {
   const { message } = AntdApp.useApp()
   const groups = useDataStore((s) => s.groups)
   const childrenAll = useDataStore((s) => s.children)
+  const noClasses = useTeacherWithoutClasses()
   const user = useAuthStore((s) => s.user)
   const L = useLabels()
   const isSchool = L.isSchool
@@ -99,6 +114,8 @@ export default function AttendancePage() {
   const selTouched = useRef(false)
   const groupFilter = sel.groupId ?? undefined
   const isTeacher = user?.role === 'TEACHER' || user?.role === 'teacher'
+  // Директор школы посещаемость только смотрит: без переключателей и массовой отметки.
+  const readOnly = isSchoolDirector(user)
 
   // Класс по умолчанию: у учителя — его класс, если класс в школе один — он.
   useEffect(() => {
@@ -155,11 +172,13 @@ export default function AttendancePage() {
         key: c.id,
         child: c,
         record: rec,
-        status: (rec ? fromApi(rec.status) : 'present') as AttendanceStatus,
+        // Тому, кто отмечает, без отметки предлагаем «Присутствует»; при просмотре
+        // несделанную отметку за присутствие не выдаём.
+        status: rec ? fromApi(rec.status) : readOnly ? null : ('present' as AttendanceStatus),
         group: groups.find((g) => g.id === c.groupId),
       }
     })
-  }, [children, records, groups, uiLanguage()])
+  }, [children, records, groups, readOnly, uiLanguage()])
 
   const stats = useMemo(() => {
     const acc: Record<AttendanceStatus, number> = {
@@ -169,10 +188,12 @@ export default function AttendancePage() {
       vacation: 0,
     }
     rows.forEach((r) => {
-      acc[r.status]++
+      if (r.status) acc[r.status]++
     })
     return acc
   }, [rows, uiLanguage()])
+
+  const unmarked = rows.filter((r) => !r.status).length
 
   const setStatus = async (
     studentId: string,
@@ -222,7 +243,11 @@ export default function AttendancePage() {
         title={uiText("Посещаемость")}
         icon={<ClipboardCheck size={22} strokeWidth={2} />}
         iconAccent="lilac"
-        description={uiText("Отметка посещаемости на {0}", date.format('DD.MM.YYYY'))}
+        description={
+          readOnly
+            ? uiText("Посещаемость на {0}", date.format('DD.MM.YYYY'))
+            : uiText("Отметка посещаемости на {0}", date.format('DD.MM.YYYY'))
+        }
         actions={
           <Space>
             <DatePicker
@@ -231,11 +256,23 @@ export default function AttendancePage() {
               allowClear={false}
               format="DD.MM.YYYY"
             />
-            <Button type="primary" onClick={markAllPresent} disabled={!groupFilter || rows.length === 0}>
-              {" " + uiText("Все присутствуют") + " "}</Button>
+            {!readOnly && (
+              <Button type="primary" onClick={markAllPresent} disabled={!groupFilter || rows.length === 0}>
+                {" " + uiText("Все присутствуют") + " "}</Button>
+            )}
           </Space>
         }
       />
+
+      {readOnly && (
+        <Alert
+          type="info"
+          showIcon
+          style={{ marginBottom: 12 }}
+          message={uiText("Посещаемость открыта только для просмотра")}
+          description={uiText("Посещаемость отмечает учитель.")}
+        />
+      )}
 
       {groupFilter && (
       <Row gutter={[16, 16]}>
@@ -262,12 +299,21 @@ export default function AttendancePage() {
       </Row>
       )}
 
+      {groupFilter && unmarked > 0 && (
+        <Text type="secondary" style={{ display: 'block', marginTop: 8 }}>
+          {uiText("Не отмечено: {0}", unmarked)}
+        </Text>
+      )}
+
       <motion.div
         initial={{ opacity: 0, y: 16 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.3 }}
         className="mt-4"
       >
+        {noClasses ? (
+          <TeacherNoAccess missing="classes" />
+        ) : (
         <Card className="glass" bordered={false}>
           <div className="mb-3">
             <ClassFilter
@@ -316,57 +362,61 @@ export default function AttendancePage() {
                   </Space>
                 ),
               },
-              {
-                title: uiText("Статус"),
-                key: 'status',
-                render: (_, r) => (
-                  <Segmented
-                    size="small"
-                    value={r.status}
-                    onChange={(v) =>
-                      setStatus(r.child.id, v as AttendanceStatus)
-                    }
-                    options={[
-                      {
-                        value: 'present',
-                        label: STATUS_LABEL.present.label,
-                        icon: STATUS_LABEL.present.icon,
-                      },
-                      {
-                        value: 'absent',
-                        label: STATUS_LABEL.absent.label,
-                        icon: STATUS_LABEL.absent.icon,
-                      },
-                      {
-                        value: 'sick',
-                        label: STATUS_LABEL.sick.label,
-                        icon: STATUS_LABEL.sick.icon,
-                      },
-                      {
-                        value: 'vacation',
-                        label: STATUS_LABEL.vacation.label,
-                        icon: STATUS_LABEL.vacation.icon,
-                      },
-                    ]}
-                  />
-                ),
-              },
-              {
-                title: uiText("Текущий"),
-                key: 'current',
-                render: (_, r) => (
-                  <Tag
-                    color={STATUS_LABEL[r.status].color}
-                    icon={STATUS_LABEL[r.status].icon}
-                  >
-                    {STATUS_LABEL[r.status].label}
-                  </Tag>
-                ),
-              },
+              ...(readOnly
+                ? [
+                    {
+                      title: uiText("Статус"),
+                      key: 'status',
+                      render: (_: unknown, r: (typeof rows)[number]) => <StatusTag status={r.status} />,
+                    },
+                  ]
+                : [
+                    {
+                      title: uiText("Статус"),
+                      key: 'status',
+                      render: (_: unknown, r: (typeof rows)[number]) => (
+                        <Segmented
+                          size="small"
+                          value={r.status ?? undefined}
+                          onChange={(v) =>
+                            setStatus(r.child.id, v as AttendanceStatus)
+                          }
+                          options={[
+                            {
+                              value: 'present',
+                              label: STATUS_LABEL.present.label,
+                              icon: STATUS_LABEL.present.icon,
+                            },
+                            {
+                              value: 'absent',
+                              label: STATUS_LABEL.absent.label,
+                              icon: STATUS_LABEL.absent.icon,
+                            },
+                            {
+                              value: 'sick',
+                              label: STATUS_LABEL.sick.label,
+                              icon: STATUS_LABEL.sick.icon,
+                            },
+                            {
+                              value: 'vacation',
+                              label: STATUS_LABEL.vacation.label,
+                              icon: STATUS_LABEL.vacation.icon,
+                            },
+                          ]}
+                        />
+                      ),
+                    },
+                    {
+                      title: uiText("Текущий"),
+                      key: 'current',
+                      render: (_: unknown, r: (typeof rows)[number]) => <StatusTag status={r.status} />,
+                    },
+                  ]),
             ]}
           />
           )}
         </Card>
+        )}
       </motion.div>
     </div>
   )

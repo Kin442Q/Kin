@@ -1,5 +1,6 @@
 import { StyleSheet } from 'react-native'
 
+import { uiLanguage } from '../i18n/uiText'
 import { getScheme, type Scheme } from './colors'
 
 /**
@@ -31,13 +32,14 @@ export function themedStyles<T extends StyleSheet.NamedStyles<T> | StyleSheet.Na
 }
 
 /**
- * Значение, зависящее от темы и считаемое один раз на каждую тему: таблица цветов статусов,
- * список разделов с цветами. Это функция: `const STATUS = themedValue(() => ({...}))`, читать как `STATUS()`.
+ * Значение, зависящее от темы: таблица цветов статусов, список разделов с цветами. Считается один раз
+ * на каждую пару «тема + язык»: внутри часто есть подписи (uiText), и кэш только по теме оставлял бы
+ * их на прежнем языке. Это функция: `const STATUS = themedValue(() => ({...}))`, читать как `STATUS()`.
  */
 export function themedValue<T>(factory: () => T): () => T {
-  const cache: Partial<Record<Scheme, { v: T }>> = {}
+  const cache: Record<string, { v: T }> = {}
   return () => {
-    const scheme = getScheme()
-    return (cache[scheme] ??= { v: factory() }).v
+    const key = `${getScheme()}:${uiLanguage()}`
+    return (cache[key] ??= { v: factory() }).v
   }
 }

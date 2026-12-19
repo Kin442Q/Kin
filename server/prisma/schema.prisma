@@ -221,6 +221,8 @@ model Kindergarten {
   quizzes       Quiz[]
   storedFiles     StoredFile[]
   lessonMaterials LessonMaterial[]
+  parentVerdicts  ParentVerdict[]
+  verdictConfig   VerdictConfig?
 
   @@index([isActive])
   @@index([districtId])
@@ -389,9 +391,12 @@ model User {
   /// Для VIEWER — охват (какие школы он видит).
   viewerScope   ViewerScope?
 
-  /// Для PARENT — id ребёнка.
+  /// Для PARENT — id основного ребёнка.
   childId       String?
   child         Student? @relation(fields: [childId], references: [id])
+  /// Для PARENT — остальные дети (второй, третий…). Один аккаунт на номер телефона держит всех детей этого
+  /// номера: первый — в childId, остальные здесь. Основного ребёнка в этой связи нет.
+  extraKids     Student[] @relation("ParentExtraKids")
 
   /// Для STUDENT — ученик, чей это аккаунт (один аккаунт на ученика).
   studentId     String?  @unique
@@ -445,6 +450,9 @@ model User {
 
   refreshTokens RefreshToken[]
   passwordTokens PasswordToken[]
+  emailChange   EmailChange?
+  /// Нажатия «Дать доступ родителю» (SMS), которые сделал этот сотрудник.
+  parentSmsSent ParentSmsAccess[] @relation("ParentSmsActor")
   auditLogs     AuditLog[]      @relation("AuditActor")
   notifications Notification[]
   timeEntries   TimeEntry[]
@@ -452,9 +460,14 @@ model User {
   diaryEntries  DiaryEntry[]    @relation("DiaryAuthor")
   kidNotes      KidNote[]       @relation("KidNoteAuthor")
   gradesGiven   Grade[]         @relation("GradeAuthor")
+  termGradesSet TermGrade[]     @relation("TermGradeAuthor")
   homeworkSet   Homework[]      @relation("HomeworkAuthor")
   conversations Conversation[]  @relation("ParentConversations")
+  /// Для TEACHER — личные переписки с родителями (видны только ему и родителю).
+  teacherConversations Conversation[] @relation("TeacherConversations")
   sentMessages  Message[]       @relation("SentMessages")
+  /// Для сотрудника — вердикты родителям, которые он проверил (одобрил или пропустил).
+  verdictsReviewed ParentVerdict[] @relation("VerdictReviewer")
 
   @@index([role])
   @@index([groupId])
@@ -554,6 +567,26 @@ model PasswordToken {
   @@index([expiresAt])
 }
 
+/// Смена своего email (он же логин), ожидающая подтверждения. Почта меняется только когда
+/// человек нажал на ссылку в письме на НОВЫЙ адрес. У пользователя одна такая заявка: новая
+/// заменяет прежнюю. Токен хранится только как sha256; lastSentAt нужен для паузы между письмами.
+model EmailChange {
+  id         String    @id @default(cuid())
+  userId     String    @unique
+  newEmail   String
+  tokenHash  String    @unique
+  expiresAt  DateTime
+  usedAt     DateTime?
+  /// Когда письмо реально ушло (не ушло — null, повторить можно сразу).
+  lastSentAt DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([expiresAt])
+}
+
 // ---------------------------------------------------------------------------
 // GROUPS
 // ---------------------------------------------------------------------------
@@ -600,6 +633,8 @@ model Group {
   homework             Homework[]
   conversations        Conversation[]
   lessonMaterials      LessonMaterial[]
+  parentVerdicts       ParentVerdict[]
+  lessonAbsences       LessonAbsence[]
 
   @@index([isActive])
   @@index([kindergartenId])
@@ -647,14 +682,22 @@ model Student {
 
   attendance    Attendance[]
   payments      Payment[]
-  parents       User[]        // PARENT-аккаунты, привязанные к ребёнку
+  /// Родительские аккаунты, у которых это основной ребёнок (обратная сторона User.childId; НЕ many-to-many).
+  parents       User[]
+  /// Родительские аккаунты, у которых это второй, третий… ребёнок (см. User.extraKids).
+  extraParents  User[]        @relation("ParentExtraKids")
   /// Собственный вход ученика (роль STUDENT). Не больше одного.
   account       User?         @relation("StudentAccount")
   kidNotes      KidNote[]
   grades        Grade[]
+  termGrades    TermGrade[]
   homeworkSubmissions HomeworkSubmission[]
   quizAttempts  QuizAttempt[]
   gameScores    GameScore[]
+  parentVerdicts ParentVerdict[]
+  lessonAbsences LessonAbsence[]
+  /// Журнал выдачи доступа родителям по SMS (мама / папа).
+  parentSmsAccess ParentSmsAccess[]
 
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
@@ -715,6 +758,26 @@ model Attendance {
   @@unique([studentId, date])
   @@index([groupId, date])
   @@index([date])
+}
+
+/// «Не был на уроке»: пропуск одного урока (предмета) за день. «Не был весь день» — это Attendance.
+/// Отдельной таблицей, а не строкой Attendance: посещаемость школы, отчёты и старые приложения
+/// считают любую отметку Attendance отметкой за весь день.
+model LessonAbsence {
+  id         String   @id @default(cuid())
+  studentId  String
+  subjectId  String
+  groupId    String
+  date       DateTime @db.Date
+  markedById String?
+  createdAt  DateTime @default(now())
+
+  student    Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  subject    Subject  @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  group      Group    @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, subjectId, date])
+  @@index([groupId, subjectId, date])
 }
 
 // ---------------------------------------------------------------------------
@@ -990,12 +1053,14 @@ model Subject {
 
   lessons         ScheduleItem[]
   grades          Grade[]
+  termGrades      TermGrade[]
   homework        Homework[]
   libraryItems    LibraryItem[]
   quizzes         Quiz[]
   lessonMaterials LessonMaterial[]
   /// Учителя, которым открыт этот предмет.
   teachers        User[]   @relation("TeacherSubjects")
+  lessonAbsences  LessonAbsence[]
 
   @@unique([kindergartenId, name])
   @@index([kindergartenId])
@@ -1006,9 +1071,14 @@ model Grade {
   id          String     @id @default(cuid())
   studentId   String
   subjectId   String
-  /// Шкала 5-балльная (или 10-балльная — хранится числом, UI рендерит как нужно)
-  value       Int
+  /// Шкала 5-балльная (или 10-балльная — хранится числом, UI рендерит как нужно).
+  /// Дробной бывает только оценка за изложение (6,5), обычные оценки — целые.
+  value       Float
   type        GradeType  @default(CLASSWORK)
+  /// Изложение: две оценки, из которых получен итог value (среднее без округления).
+  /// Пусто — обычная оценка. Отдельным полем, а не новым значением GradeType: приложения
+  /// 1.0.3 и старше нового вида не знают, а так получают обычную оценку с type = OTHER.
+  essayParts  Int[]      @default([])
   /// Дата оценки (день урока)
   date        DateTime   @db.Date
   comment     String?
@@ -1096,7 +1166,37 @@ model Term {
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
+  /// Итоговые оценки за этот период, поставленные учителями.
+  termGrades      TermGrade[]
+
   @@index([kindergartenId, startDate])
+}
+
+/// Итоговая оценка ученика за учебный период (четверть) по предмету, поставленная учителем.
+/// Расчётный итог (среднее по оценкам периода) нигде не хранится — считается на лету
+/// (modules/term-grades/term-grade-calc.ts). Есть запись — действует оценка учителя, расчёт её
+/// не меняет; запись удалена («Сбросить») — снова показывается расчётная.
+model TermGrade {
+  id        String   @id @default(cuid())
+  studentId String
+  subjectId String
+  termId    String
+  /// От 1 до максимума шкалы школы (5 или 10).
+  value     Int
+  /// Кто поставил; null — этот пользователь удалён.
+  setById   String?
+  /// Когда поставили или в последний раз изменили.
+  setAt     DateTime @default(now())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  student   Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  subject   Subject  @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  term      Term     @relation(fields: [termId], references: [id], onDelete: Cascade)
+  setBy     User?    @relation("TermGradeAuthor", fields: [setById], references: [id], onDelete: SetNull)
+
+  @@unique([studentId, subjectId, termId])
+  @@index([termId, subjectId])
 }
 
 // ---------------------------------------------------------------------------
@@ -1104,8 +1204,9 @@ model Term {
 // ---------------------------------------------------------------------------
 
 /// Канал переписки:
-///   GENERAL — родитель ↔ учитель (+админ): учёба, быт. Учитель ВИДИТ.
-///   ADMIN   — родитель ↔ администрация: оплата, финансы. Учитель НЕ видит.
+///   GENERAL — личная переписка родитель ↔ один учитель (Conversation.teacherId): учёба, быт.
+///             Видят только эти двое; другие учителя класса и администрация — нет.
+///   ADMIN   — родитель ↔ администрация школы: оплата, финансы. Учитель НЕ видит.
 enum ConversationScope {
   GENERAL
   ADMIN
@@ -1117,12 +1218,16 @@ enum MessageKind {
   PAYMENT
 }
 
-/// Переписка: одна на (группа/класс, родитель, канал).
+/// Переписка. GENERAL — личная: одна на (класс, родитель, учитель), видят только
+/// эти двое. ADMIN — родитель ↔ администрация школы (teacherId = null).
 model Conversation {
   id              String   @id @default(cuid())
   groupId         String
   parentId        String
   scope           ConversationScope @default(GENERAL)
+  /// Учитель-собеседник для GENERAL. Для ADMIN всегда NULL. У старых переписок,
+  /// где собеседника не удалось определить, тоже NULL — их не видит ни один учитель.
+  teacherId       String?
   kindergartenId  String?
   lastMessageAt   DateTime @default(now())
   /// Когда родитель / сотрудник в последний раз открывал — для подсчёта непрочитанного
@@ -1132,11 +1237,16 @@ model Conversation {
 
   group           Group @relation(fields: [groupId], references: [id], onDelete: Cascade)
   parent          User  @relation("ParentConversations", fields: [parentId], references: [id], onDelete: Cascade)
+  teacher         User? @relation("TeacherConversations", fields: [teacherId], references: [id], onDelete: SetNull)
   messages        Message[]
 
-  @@unique([groupId, parentId, scope])
+  /// В Postgres NULL в уникальном индексе не совпадают, поэтому для ADMIN-канала
+  /// (teacherId = NULL) единственность держит частичный индекс из миграции
+  /// 20261115100000_chat_teacher_private (Prisma его не описывает).
+  @@unique([groupId, parentId, scope, teacherId])
   @@index([groupId, lastMessageAt])
   @@index([parentId])
+  @@index([teacherId, scope])
 }
 
 model Message {
@@ -1344,4 +1454,125 @@ model GameScore {
 
   @@index([gameKey, score])
   @@index([studentId, gameKey])
+}
+
+// ---------------------------------------------------------------------------
+// ЕЖЕМЕСЯЧНЫЙ ВЕРДИКТ РОДИТЕЛЮ ПО ПРЕДМЕТАМ
+// ---------------------------------------------------------------------------
+
+/// Состояние вердикта. Родителю уходит только то, что человек (классный руководитель или директор)
+/// одобрил: из DRAFT в APPROVED, а затем в SENT, система не переводит сама.
+enum VerdictStatus {
+  DRAFT     // черновик: посчитан системой, учитель ещё не одобрил
+  APPROVED  // одобрен классным руководителем, родителю ещё не опубликован
+  SENT      // опубликован родителю (публикация — следующий этап)
+  SKIPPED   // классный руководитель решил не отправлять за этот месяц
+}
+
+/// Вердикт по одному ученику за один месяц. Сигналы считают правила (server/src/modules/parent-verdict),
+/// текст — готовые фразы (позже — ИИ только как переписчик цифр). Хранится снимок расчёта, чтобы можно было
+/// показать, ПОЧЕМУ родитель получил именно такой вывод, даже если журнал потом исправили.
+model ParentVerdict {
+  id             String        @id @default(cuid())
+  kindergartenId String
+  groupId        String
+  studentId      String
+  /// Месяц, за который вердикт: "YYYY-MM".
+  month          String
+  /// Последний учтённый день, "YYYY-MM-DD": конец месяца или день расчёта, если месяц ещё идёт.
+  asOf           String
+  status         VerdictStatus @default(DRAFT)
+
+  /// Шкала школы и пороги, по которым считали (снимок: пороги школы потом могут поменяться).
+  scale          GradeScale
+  thresholds     Json
+  /// Снимок расчёта по ученику: средние по предметам и сигналы с цифрами.
+  signals        Json
+  /// Предмет-акцент месяца (null — проблемных сигналов нет).
+  focusSubjectId String?
+
+  /// Тексты для родителя. draft* — как написала система, text* — то, что уйдёт родителю (учитель правит их).
+  draftRu        String
+  draftTg        String
+  textRu         String
+  textTg         String
+  /// Чем написан черновик: 'template' (готовые фразы) или название модели ИИ.
+  generatedBy    String        @default("template")
+  generatedAt    DateTime      @default(now())
+
+  /// Кто и когда одобрил или пропустил. Сбрасывается, если вердикт возвращён в черновик.
+  reviewedById   String?
+  reviewedAt     DateTime?
+  skipReason     String?
+  /// Когда опубликован родителю.
+  sentAt         DateTime?
+
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  kindergarten   Kindergarten  @relation(fields: [kindergartenId], references: [id], onDelete: Cascade)
+  group          Group         @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  student        Student       @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  reviewedBy     User?         @relation("VerdictReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  @@unique([studentId, month])
+  @@index([groupId, month])
+  @@index([kindergartenId, month])
+}
+
+/// Пороги вердикта школы. Нет записи — значения по умолчанию для шкалы школы (verdict-scale.ts).
+/// В overrides лежат только изменённые числа; ключи и диапазоны проверяются при записи.
+model VerdictConfig {
+  id             String   @id @default(cuid())
+  kindergartenId String   @unique
+  overrides      Json
+  updatedById    String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  kindergarten   Kindergarten @relation(fields: [kindergartenId], references: [id], onDelete: Cascade)
+}
+
+// ---------------------------------------------------------------------------
+// ДОСТУП РОДИТЕЛЮ ПО SMS
+// ---------------------------------------------------------------------------
+
+enum ParentRelation {
+  MOTHER
+  FATHER
+}
+
+enum ParentSmsStatus {
+  /// Строка занята под отправку (держит паузу и суточный лимит, пока идёт запрос к провайдеру).
+  PENDING
+  /// SMS ушло.
+  SENT
+  /// SMS не ушло: пароль родителя не менялся.
+  FAILED
+}
+
+/// Журнал нажатий «Дать доступ» рядом с номером мамы или папы: кто, когда, на какой номер и чем закончилось.
+/// ПАРОЛЯ И ТЕКСТА SMS ЗДЕСЬ НЕТ И НЕ БУДЕТ — пароль знает только получатель SMS.
+/// Эта же таблица держит лимиты: не чаще раза в минуту и не больше 5 в сутки на номер.
+model ParentSmsAccess {
+  id             String          @id @default(cuid())
+  studentId      String
+  student        Student         @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  kindergartenId String?
+  relation       ParentRelation
+  /// Номер получателя в виде +992XXXXXXXXX.
+  phone          String
+  /// Аккаунт родителя, которому сменили пароль (null — SMS не ушло или аккаунта ещё нет).
+  parentUserId   String?
+  /// Кто нажал кнопку.
+  actorId        String?
+  actor          User?           @relation("ParentSmsActor", fields: [actorId], references: [id], onDelete: SetNull)
+  status         ParentSmsStatus @default(PENDING)
+  /// NOT_CONFIGURED | REJECTED | NETWORK | INVALID_PHONE | SAVE_FAILED — понятная причина для экрана.
+  failReason     String?
+  createdAt      DateTime        @default(now())
+
+  @@index([phone, createdAt])
+  @@index([studentId, relation, createdAt])
+  @@index([kindergartenId, createdAt])
 }

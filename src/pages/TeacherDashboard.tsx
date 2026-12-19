@@ -13,6 +13,7 @@ import { useFeature } from '../hooks/useFeature'
 import WeekSchedule from '../components/WeekSchedule'
 import { teacherLessons } from '../lib/scheduleWeek'
 import { useT } from '../i18n'
+import TeacherNoAccess, { useTeacherWithoutClasses } from '../components/TeacherNoAccess'
 import type { AppNotification } from '../types'
 
 interface Lesson {
@@ -46,6 +47,7 @@ export default function TeacherDashboard() {
   const showAttendance = useFeature('attendance')
   const showGrades = useFeature('grades')
   const showHomeroom = useFeature('homeroom')
+  const noClasses = useTeacherWithoutClasses()
 
   const [lessons, setLessons] = useState<Lesson[]>([])
   const [notifications, setNotifications] = useState<AppNotification[]>([])
@@ -152,6 +154,7 @@ export default function TeacherDashboard() {
         title={`${greeting}, ${firstName}!`}
         subtitle={subtitle}
         actions={
+          noClasses ? undefined : (
           <>
             {showAttendance && (
               <Button type="primary" size="large" icon={<ClipboardCheck size={18} />} onClick={() => navigate('/admin/attendance')}>
@@ -164,8 +167,15 @@ export default function TeacherDashboard() {
               </Button>
             )}
           </>
+          )
         }
       />
+
+      {noClasses && (
+        <div style={{ marginBottom: 16 }}>
+          <TeacherNoAccess missing="classes" />
+        </div>
+      )}
 
       {/* Неделя целиком: в каких классах и в какие дни у меня уроки */}
       {showSchedule && myWeek.length > 0 && (

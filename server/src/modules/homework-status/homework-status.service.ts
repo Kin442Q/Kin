@@ -29,6 +29,8 @@ export class HomeworkStatusService {
     })
     if (!hw) throw new NotFoundException('ДЗ не найдено')
     await this.access.assertStaffAccess(user, hw.group)
+    // в списке ДЗ учитель видит только свои предметы — по прямой ссылке тоже
+    await this.access.assertTeacherSubject(user, hw.subjectId)
     return hw
   }
 

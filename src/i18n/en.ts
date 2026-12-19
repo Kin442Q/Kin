@@ -34,7 +34,7 @@ export const en: Record<keyof typeof ru, Msg> = {
   'login.forgot': 'Forgot password?',
   'login.submit': 'Sign in',
   'login.hint':
-    'The school administrator sends an invitation to your email: you choose your own password from the link in the message. The administrator never knows it.',
+    'The school administrator sends an invitation by email or SMS. You choose your permanent password yourself — the administrator never knows it.',
   'login.forgotTitle': 'Restore access',
   'login.forgotBody':
     'Enter the email you sign in with: we will send a link for a new password. If your account has no email, the school administrator receives the request.',
@@ -226,6 +226,9 @@ export const en: Record<keyof typeof ru, Msg> = {
     'Assign a teacher in the class card: they will see the “Class summary”.',
   'dash.today.title': 'Today',
   'dash.today.attendance': 'Attendance',
+  'dash.today.markedOf': '{present} of {total} marked are present',
+  'dash.today.notMarked': 'Not marked yet',
+  'dash.today.loadFailed': 'Could not load',
   'dash.today.debtors': 'Debtors',
   'dash.events.title': 'Events',
   'dash.events.sub': 'Birthdays and new students',

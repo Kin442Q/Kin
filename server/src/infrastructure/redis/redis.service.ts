@@ -41,6 +41,21 @@ export class RedisService implements OnModuleDestroy {
     }, undefined)
   }
 
+  /**
+   * Атомарно увеличивает счётчик и возвращает новое значение. Срок жизни ставится при первом увеличении.
+   * Нужен для лимитов попыток: «прочитать, потом записать» параллельными запросами обходится.
+   * Если Redis недоступен — возвращает 0 (лимит не сработает, но вход не ломается).
+   */
+  async incr(key: string, ttlSec: number): Promise<number> {
+    return this.safe(async () => {
+      const res = await this.client.multi().incr(key).ttl(key).exec()
+      const count = Number(res?.[0]?.[1] ?? 0)
+      const ttl = Number(res?.[1]?.[1] ?? -1)
+      if (count === 1 || ttl === -1) await this.client.expire(key, ttlSec)
+      return count
+    }, 0)
+  }
+
   async del(...keys: string[]): Promise<void> {
     if (!keys.length) return
     await this.safe(async () => {

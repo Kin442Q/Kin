@@ -16,14 +16,20 @@ import { motion } from 'framer-motion'
 
 import { SP, SproutPageHeader } from '../../components/sprout'
 import KidSwitcher from '../../components/parent/KidSwitcher'
+import TermGradesCard from '../../components/TermGradesCard'
+import AbsencesCard from '../../components/AbsencesCard'
+import { schoolYearStart } from '../../lib/schoolYear'
+import type { StudentTermReport } from '../../api/termGradesApi'
 import {
   parentApi,
   type ParentKid,
   type ParentGrade,
   type ParentGradeStats,
   type ParentHomework,
+  type AttendanceDay,
 } from '../../api/parentApi'
 import { STATUS_COLOR, STATUS_LABEL } from '../../api/schoolApi'
+import { essayCaption, formatGrade, isEssay } from '../../lib/essayGrade'
 
 const { Text } = Typography
 
@@ -49,6 +55,8 @@ export default function ParentGradesPage() {
   const [grades, setGrades] = useState<ParentGrade[]>([])
   const [stats, setStats] = useState<ParentGradeStats[]>([])
   const [homework, setHomework] = useState<ParentHomework[]>([])
+  const [termReport, setTermReport] = useState<StudentTermReport | null>(null)
+  const [attendance, setAttendance] = useState<AttendanceDay[] | null>(null)
   const [tab, setTab] = useState<'grades' | 'homework'>('grades')
   const [loading, setLoading] = useState(true)
 
@@ -69,15 +77,24 @@ export default function ParentGradesPage() {
   useEffect(() => {
     if (!activeKidId) return
     setLoading(true)
+    setTermReport(null)
+    setAttendance(null)
     Promise.all([
       parentApi.grades(activeKidId),
       parentApi.gradeStats(activeKidId),
       parentApi.homework(activeKidId),
+      // Раздел периодов у школы может быть выключен — тогда просто без итогов.
+      parentApi.termGrades(activeKidId).catch(() => null),
+      // То же с посещаемостью: без раздела — без пропусков.
+      parentApi.attendance(activeKidId, schoolYearStart(), dayjs().format('YYYY-MM-DD')).catch(() => null),
+      parentApi.lessonAbsences(activeKidId, schoolYearStart(), dayjs().format('YYYY-MM-DD')).catch(() => []),
     ])
-      .then(([g, s, h]) => {
+      .then(([g, s, h, t, a, lessons]) => {
         setGrades(g)
         setStats(s)
         setHomework(h)
+        setTermReport(t)
+        setAttendance(a && [...a, ...lessons])
       })
       .catch((e) =>
         message.error(e?.response?.data?.message || uiText("Ошибка")),
@@ -118,6 +135,9 @@ export default function ParentGradesPage() {
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.2 }}
         >
+          <TermGradesCard key={activeKidId} report={termReport} />
+          <AbsencesCard items={attendance} />
+
           {stats.length > 0 && (
             <Card
               className="glass"
@@ -211,14 +231,14 @@ export default function ParentGradesPage() {
                         flexShrink: 0,
                       }}
                     >
-                      {g.value}
+                      {formatGrade(g.value)}
                     </div>
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div style={{ fontWeight: 700, color: SP.text }}>
                         {g.subject?.name ?? '—'}
                       </div>
                       <Text type="secondary" style={{ fontSize: 12 }}>
-                        {dayjs(g.date).format('D MMM')} · {gradeTypeLabel(g.type)}
+                        {dayjs(g.date).format('D MMM')} · {isEssay(g) ? essayCaption(g) : gradeTypeLabel(g.type)}
                         {g.author && ` · ${g.author.fullName}`}
                       </Text>
                       {g.comment && (

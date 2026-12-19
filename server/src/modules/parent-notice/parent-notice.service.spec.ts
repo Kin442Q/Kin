@@ -38,8 +38,8 @@ describe('ParentNoticeService', () => {
   describe('parentIdsByStudent', () => {
     it('объединяет родителей M:N и legacy childId без дублей; активные', async () => {
       prisma.student.findMany.mockResolvedValue([
-        { id: 'a', parents: [{ id: 'p1' }, { id: 'p2' }] },
-        { id: 'b', parents: [] },
+        { id: 'a', parents: [{ id: 'p1' }, { id: 'p2' }], extraParents: [] },
+        { id: 'b', parents: [], extraParents: [] },
       ])
       prisma.user.findMany.mockResolvedValue([
         { id: 'p2', childId: 'a' }, // тот же родитель по legacy — дубль
@@ -58,6 +58,19 @@ describe('ParentNoticeService', () => {
       })
     })
 
+    it('родитель, у которого ребёнок второй или третий (extraKids), тоже в списке; один аккаунт на двух детей — у каждого', async () => {
+      prisma.student.findMany.mockResolvedValue([
+        { id: 'a', parents: [{ id: 'p1' }], extraParents: [] },
+        { id: 'b', parents: [], extraParents: [{ id: 'p1' }, { id: 'p4' }] },
+      ])
+      prisma.user.findMany.mockResolvedValue([])
+
+      const m = await service.parentIdsByStudent(['a', 'b'])
+
+      expect(m.get('a')).toEqual(['p1'])
+      expect(m.get('b')).toEqual(['p1', 'p4'])
+    })
+
     it('пустой список учеников — пустая карта без запросов', async () => {
       expect((await service.parentIdsByStudent([])).size).toBe(0)
       expect(prisma.student.findMany).not.toHaveBeenCalled()
@@ -65,7 +78,7 @@ describe('ParentNoticeService', () => {
   })
 
   describe('notify', () => {
-    it('чат включён → обычное сообщение в чат (с пушем и Telegram внутри чата)', async () => {
+    it('чат включён → обычное сообщение в чат (с пушем внутри чата)', async () => {
       const r = await service.notify(teacher, 'a', 'Здравствуйте')
       expect(r).toEqual({ sent: 2 })
       expect(chat.sendToStudentParents).toHaveBeenCalledWith(teacher, 'a', 'Здравствуйте')
@@ -75,7 +88,7 @@ describe('ParentNoticeService', () => {
 
     it('чат выключен → только пуш родителям', async () => {
       features.isEnabled.mockResolvedValue(false)
-      prisma.student.findMany.mockResolvedValue([{ id: 'a', parents: [{ id: 'p1' }] }])
+      prisma.student.findMany.mockResolvedValue([{ id: 'a', parents: [{ id: 'p1' }], extraParents: [] }])
       prisma.user.findMany.mockResolvedValue([])
 
       const r = await service.notify(teacher, 'a', 'Просим подойти в школу')
@@ -90,7 +103,7 @@ describe('ParentNoticeService', () => {
 
     it('чат выключен и родителей нет → sent: 0, пуш не уходит', async () => {
       features.isEnabled.mockResolvedValue(false)
-      prisma.student.findMany.mockResolvedValue([{ id: 'a', parents: [] }])
+      prisma.student.findMany.mockResolvedValue([{ id: 'a', parents: [], extraParents: [] }])
       prisma.user.findMany.mockResolvedValue([])
       expect(await service.notify(teacher, 'a', 'Текст')).toEqual({ sent: 0 })
       expect(push.sendToUsers).not.toHaveBeenCalled()
@@ -98,7 +111,7 @@ describe('ParentNoticeService', () => {
 
     it('ошибка пуша не валит отправку', async () => {
       features.isEnabled.mockResolvedValue(false)
-      prisma.student.findMany.mockResolvedValue([{ id: 'a', parents: [{ id: 'p1' }] }])
+      prisma.student.findMany.mockResolvedValue([{ id: 'a', parents: [{ id: 'p1' }], extraParents: [] }])
       prisma.user.findMany.mockResolvedValue([])
       push.sendToUsers.mockRejectedValue(new Error('expo down'))
       await expect(service.notify(teacher, 'a', 'Текст')).resolves.toEqual({ sent: 1 })

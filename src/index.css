@@ -1751,6 +1751,120 @@ html[data-theme='dark'] .ant-segmented .ant-segmented-item-selected {
   font-size: 15px;
   border-right: 2px solid var(--sp-border) !important;
 }
+/* Скелетон журнала: мерцающие полоски, пока грузятся оценки нового предмета */
+.gj-sk {
+  display: block;
+  margin: 0 auto;
+  border-radius: 6px;
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--sp-text) 9%, transparent) 25%,
+    color-mix(in srgb, var(--sp-text) 18%, transparent) 50%,
+    color-mix(in srgb, var(--sp-text) 9%, transparent) 75%
+  );
+  background-size: 200% 100%;
+  animation: gj-sk-shimmer 1.4s ease-in-out infinite;
+}
+.gj-sk--date {
+  width: 22px;
+  height: 22px;
+}
+.gj-sk--grade {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+}
+.gj-sk--avg {
+  width: 28px;
+  height: 16px;
+}
+.gj-sk--text {
+  display: inline-block;
+  width: 72px;
+  height: 12px;
+  margin: 0;
+  vertical-align: middle;
+}
+.gj-sk-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--sp-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* заглушка не кликается и не подсвечивается как обычная клетка */
+.gj-cell--sk {
+  cursor: default;
+}
+.gj-cell--sk:hover {
+  background: transparent;
+}
+@keyframes gj-sk-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gj-sk {
+    animation: none;
+  }
+}
+/* Итог четверти: сплошной значок — поставил учитель, пунктирный — расчётный */
+.gj-term-mark {
+  display: inline-grid;
+  place-items: center;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 4px;
+  border: 2px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--sp-muted);
+  font: inherit;
+  font-weight: 800;
+  line-height: 1;
+}
+button.gj-term-mark {
+  cursor: pointer;
+}
+button.gj-term-mark:hover,
+button.gj-term-mark:focus-visible {
+  box-shadow: 0 0 0 3px var(--sp-primary-ghost);
+}
+.gj-term-mark.is-system {
+  border: 2px dashed currentColor;
+}
+.gj-term-mark.is-teacher {
+  color: #fff;
+}
+.gj-term-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  margin-bottom: 10px;
+  font-size: 12px;
+  color: var(--sp-muted);
+}
+.gj-term-legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.gj-term-legend .gj-term-mark {
+  min-width: 18px;
+  height: 18px;
+  border-radius: 6px;
+  font-size: 11px;
+}
+.gj-term-legend .gj-term-mark.is-teacher {
+  background: var(--sp-primary-deep);
+  color: var(--sp-solid);
+}
 /* Ячейка оценки */
 .gj-cell {
   height: 42px;
@@ -1873,6 +1987,11 @@ html[data-theme='dark'] .ant-segmented .ant-segmented-item-selected {
   .gj-col-avg,
   .gj-col-term {
     font-size: 13px;
+  }
+  .gj-term-mark {
+    min-width: 24px;
+    height: 24px;
+    padding: 0 2px;
   }
 }
 

@@ -1,6 +1,7 @@
 import { localizeCopy, uiLanguage, uiText } from '../i18n/uiText'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
+  Alert,
   App as AntdApp,
   Avatar,
   Button,
@@ -26,8 +27,25 @@ import dayjs from 'dayjs'
 
 import { SP, SproutPageHeader, SproutCard, SproutEmpty } from '../components/sprout'
 import { useDataStore } from '../store/dataStore'
+import TeacherNoAccess, { useIsTeacher, useTeacherWithoutClasses } from '../components/TeacherNoAccess'
+import { useAuthStore } from '../store/authStore'
+import { useFeature } from '../hooks/useFeature'
 import { termsApi, type TermDto } from '../api/termsApi'
+import { matchesName } from '../lib/studentSearch'
+import { essayCaption, essayFormula, formatGrade, isEssay } from '../lib/essayGrade'
+import { termGradesApi, type TermGradeItem } from '../api/termGradesApi'
+import TermGradeModal from '../components/TermGradeModal'
+import JournalSkeleton from '../components/JournalSkeleton'
 import { http } from '../api'
+import {
+  extendToInclude,
+  filterColumnsByRange,
+  isNarrowed,
+  resolveRange,
+  storeRange,
+  type DateRange,
+  type StoredRange,
+} from '../lib/gradeJournalRange'
 
 const { Text } = Typography
 
@@ -51,6 +69,8 @@ interface GradeDto {
   subjectId: string
   value: number
   type: GradeType
+  /** Изложение: две оценки, из которых получен итог; пусто — обычная оценка. */
+  essayParts?: number[]
   date: string
   comment: string | null
   authorId: string
@@ -68,6 +88,13 @@ const TYPE_LABELS: Record<GradeType, string> = localizeCopy({
   OTHER: 'Другое',
 })
 
+// «Изложение» — выбор в окне оценки. Для сервера это не тип, а две оценки (essayParts).
+const ESSAY = 'ESSAY'
+
+function gradeLabel(g: GradeDto): string {
+  return isEssay(g) ? essayCaption(g) : TYPE_LABELS[g.type]
+}
+
 // Русские названия месяцев и коротких дней недели — без зависимости от
 // глобальной локали dayjs (она по умолчанию английская).
 const MONTHS_RU = localizeCopy([
@@ -78,7 +105,8 @@ const WD_SHORT = localizeCopy(['вс', 'пн', 'вт', 'ср', 'чт', 'пт', '
 
 // Отметки отсутствия в ячейке журнала (буква + цвет + подпись).
 const ABSENT_MARK: Record<string, { ch: string; color: string; label: string }> = localizeCopy({
-  ABSENT: { ch: 'н', color: '#D2615B', get label() { return uiText("Отсутствовал") } },
+  ABSENT: { ch: 'н', color: '#D2615B', get label() { return uiText("Не был весь день") } },
+  LESSON: { ch: 'н', color: '#D2615B', get label() { return uiText("Не был на уроке") } },
   SICK: { ch: 'б', color: '#FFB020', get label() { return uiText("Болел") } },
   VACATION: { ch: 'у', color: '#3B8FBF', get label() { return uiText("Уважительная причина") } },
 })
@@ -93,14 +121,32 @@ function gradeColor(v: number): string {
 
 export default function GradesPage() {
   const { message } = AntdApp.useApp()
+  // Оценки ставит и удаляет только учитель; директор и администратор школы журнал только смотрят.
+  const canGrade = useAuthStore((s) => s.user?.role === 'TEACHER')
   const groups = useDataStore((s) => s.groups)
   const children = useDataStore((s) => s.children)
 
   const [subjects, setSubjects] = useState<SubjectDto[]>([])
+  const [subjectsLoaded, setSubjectsLoaded] = useState(false)
+  const isTeacher = useIsTeacher()
+  const noClasses = useTeacherWithoutClasses()
+  const noSubjects = isTeacher && subjectsLoaded && subjects.length === 0
   const [activeSubjectId, setActiveSubjectId] = useState<string | null>(null)
   const [activeGroupId, setActiveGroupId] = useState<string | null>(null)
+  // Предметы выбранного класса: в списке «Предмет» только то, что в этом классе идёт.
+  // groupId — для какого класса список загружен: чужой список (прежнего класса) не показываем.
+  const [classSubjects, setClassSubjects] = useState<{
+    groupId: string
+    items: SubjectDto[]
+    failed: boolean
+  } | null>(null)
   const [grades, setGrades] = useState<GradeDto[]>([])
   const [loading, setLoading] = useState(false)
+  // Для какого выбора (предмет|с|по) оценки в `grades` уже загружены. Пока он не совпал с
+  // текущим выбором, показываем заглушку-скелетон, а не оценки прежнего предмета.
+  const [gradesKey, setGradesKey] = useState<string | null>(null)
+  const gradesKeyRef = useRef<string | null>(null)
+  const gradesRequest = useRef(0)
   const [search, setSearch] = useState('')
 
   // Учебные периоды (четверти) + выбранная четверть.
@@ -116,9 +162,40 @@ export default function GradesPage() {
   const [attendanceMap, setAttendanceMap] = useState<
     Record<string, Record<string, string>>
   >({})
+  // «Не был» учитель ставит прямо из журнала: на урок (только этот предмет) или на весь день (посещаемость).
+  // Пропуск урока лежит в attendanceMap как LESSON:<предмет>, чтобы не показаться в другом предмете.
+  const attendanceOn = useFeature('attendance')
+  const canMarkAbsent = canGrade && attendanceOn
+  // После своей отметки перечитываем посещаемость: ранний ответ не должен её затереть.
+  const [attendanceVersion, setAttendanceVersion] = useState(0)
+  const [marking, setMarking] = useState(false)
+  // Клетка с «н» / «б» / «у», по которой нажали, чтобы убрать отметку.
+  const [absentTarget, setAbsentTarget] = useState<{
+    studentId: string
+    studentName: string
+    date: string
+    status: string
+  } | null>(null)
 
   // Колонки-даты, добавленные вручную кнопкой «+ урок».
   const [extraDates, setExtraDates] = useState<string[]>([])
+
+  // Диапазон дат, выбранный вручную («от какого числа показать журнал»).
+  // null — показываем всю четверть.
+  const [storedRange, setStoredRange] = useState<StoredRange | null>(null)
+
+  // Итоги четверти по выбранным классу и предмету: расчёт и оценки учителя (считает сервер).
+  // key — для какого выбора они загружены: чужие данные не показываем.
+  const [termGrades, setTermGrades] = useState<{
+    key: string
+    scaleMax: number
+    byStudent: Record<string, TermGradeItem>
+  } | null>(null)
+  const termRequest = useRef(0)
+  // Для какого выбора (четверть|предмет|класс) итоги уже пришли или не пришли: пока не пришли,
+  // в колонке «Чет.» показываем заглушку, а не прочерк.
+  const [termSettledKey, setTermSettledKey] = useState<string | null>(null)
+  const [termTarget, setTermTarget] = useState<{ studentId: string; studentName: string } | null>(null)
 
   // Modal
   const [editing, setEditing] = useState<{
@@ -128,6 +205,10 @@ export default function GradesPage() {
   } | null>(null)
   const [form] = Form.useForm()
   const [saving, setSaving] = useState(false)
+  const modalDate = Form.useWatch('date', form) as dayjs.Dayjs | undefined
+  const essay = Form.useWatch('type', form) === ESSAY
+  const part1 = Form.useWatch('part1', form) as number | null | undefined
+  const part2 = Form.useWatch('part2', form) as number | null | undefined
 
   const journalRef = useRef<HTMLDivElement>(null)
 
@@ -135,13 +216,44 @@ export default function GradesPage() {
   useEffect(() => {
     http
       .get<SubjectDto[]>('/v1/subjects')
-      .then((r) => setSubjects(r.data))
+      .then((r) => {
+        setSubjects(r.data)
+        setSubjectsLoaded(true)
+      })
       .catch((e) =>
         message.error(e?.response?.data?.message || uiText("Не удалось загрузить предметы")),
       )
     termsApi.list().then(setTerms).catch(() => {})
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  // Смена класса: загружаем предметы этого класса. Выбранный предмет остаётся, только если
+  // он идёт и в новом классе, иначе сбрасывается. Ошибку не прячем за «все предметы школы».
+  useEffect(() => {
+    if (!activeGroupId) {
+      setClassSubjects(null)
+      setActiveSubjectId(null)
+      return
+    }
+    let stale = false
+    http
+      .get<SubjectDto[]>('/v1/subjects', { params: { groupId: activeGroupId } })
+      .then((r) => {
+        if (stale) return
+        setClassSubjects({ groupId: activeGroupId, items: r.data, failed: false })
+        setActiveSubjectId((cur) => (cur && r.data.some((s) => s.id === cur) ? cur : null))
+      })
+      .catch((e) => {
+        if (stale) return
+        setClassSubjects({ groupId: activeGroupId, items: [], failed: true })
+        setActiveSubjectId(null)
+        message.error(e?.response?.data?.message || uiText("Не удалось загрузить предметы"))
+      })
+    return () => {
+      stale = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeGroupId])
 
   // Когда четверти загрузились — выбираем текущую (в которую попадает сегодня),
   // иначе последнюю.
@@ -197,6 +309,19 @@ export default function GradesPage() {
     [range, uiLanguage()],
   )
 
+  // Границы выбранной четверти и диапазон дат, который показываем в журнале.
+  const bounds = useMemo<DateRange>(
+    () => ({ start: gradeRange.from, end: gradeRange.to }),
+    [gradeRange],
+  )
+  const visibleRange = useMemo(() => resolveRange(storedRange, bounds), [storedRange, bounds])
+  const narrowed = isNarrowed(visibleRange, bounds)
+
+  // Смена четверти (или месяца без четвертей) сбрасывает даты на всю четверть.
+  useEffect(() => {
+    setStoredRange(null)
+  }, [bounds.start, bounds.end])
+
   // Дни недели (1..7), когда идёт выбранный предмет — по расписанию класса.
   const subjectWeekdays = useMemo(() => {
     const set = new Set<number>()
@@ -207,8 +332,15 @@ export default function GradesPage() {
   }, [scheduleItems, activeSubjectId, uiLanguage()])
 
   // Загружаем оценки за четверть
+  const gradesWanted = activeSubjectId ? `${activeSubjectId}|${gradeRange.from}|${gradeRange.to}` : null
+  // Оценки загружены именно для выбранного предмета и четверти (а не остались от прежнего).
+  const gradesReady = gradesWanted !== null && gradesKey === gradesWanted
+
   const loadGrades = async () => {
     if (!activeSubjectId) return
+    const key = `${activeSubjectId}|${gradeRange.from}|${gradeRange.to}`
+    // Отвечает только последний запрос: поздний ответ прежнего предмета не затрёт свежий.
+    const request = ++gradesRequest.current
     setLoading(true)
     try {
       const r = await http.get<GradeDto[]>('/v1/grades', {
@@ -218,11 +350,20 @@ export default function GradesPage() {
           to: gradeRange.to,
         },
       })
+      if (request !== gradesRequest.current) return
       setGrades(r.data)
+      gradesKeyRef.current = key
+      setGradesKey(key)
     } catch (e: any) {
+      if (request !== gradesRequest.current) return
+      // Другой предмет не загрузился — оценки прежнего под ним не оставляем.
+      // Обновление после «поставить/удалить» (тот же выбор) не стираем.
+      if (gradesKeyRef.current !== key) setGrades([])
+      gradesKeyRef.current = key
+      setGradesKey(key)
       message.error(e?.response?.data?.message || uiText("Не удалось загрузить оценки"))
     } finally {
-      setLoading(false)
+      if (request === gradesRequest.current) setLoading(false)
     }
   }
 
@@ -231,16 +372,57 @@ export default function GradesPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeSubjectId, gradeRange.from, gradeRange.to])
 
+  const termKey =
+    activeTermId && activeSubjectId && activeGroupId
+      ? `${activeTermId}|${activeSubjectId}|${activeGroupId}`
+      : null
+  const termData = termGrades && termGrades.key === termKey ? termGrades : null
+
+  const loadTermGrades = async () => {
+    if (!termKey || !activeTermId || !activeSubjectId || !activeGroupId) return
+    // Отвечает только последний запрос: старый ответ не должен затереть свежий.
+    const request = ++termRequest.current
+    try {
+      const r = await termGradesApi.list({
+        termId: activeTermId,
+        subjectId: activeSubjectId,
+        groupId: activeGroupId,
+      })
+      if (request !== termRequest.current) return
+      setTermGrades({
+        key: termKey,
+        scaleMax: r.scaleMax,
+        byStudent: Object.fromEntries(r.items.map((i) => [i.studentId, i])),
+      })
+      setTermSettledKey(termKey)
+    } catch (e: any) {
+      if (request !== termRequest.current) return
+      setTermGrades(null)
+      setTermSettledKey(termKey)
+      message.error(e?.response?.data?.message || uiText("Не удалось загрузить итоги четверти"))
+    }
+  }
+  // Итоги этой четверти и предмета ещё грузятся
+  const termPending = !!termKey && termSettledKey !== termKey
+
+  useEffect(() => {
+    loadTermGrades()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [termKey])
+
+  const applyTermGrade = (item: TermGradeItem) => {
+    termRequest.current++
+    setTermGrades((prev) =>
+      prev && prev.key === termKey
+        ? { ...prev, byStudent: { ...prev.byStudent, [item.studentId]: item } }
+        : prev,
+    )
+  }
+
   const visibleChildren = useMemo(() => {
     let list = children
     if (activeGroupId) list = list.filter((c) => c.groupId === activeGroupId)
-    if (search.trim()) {
-      const q = search.toLowerCase()
-      list = list.filter((c) =>
-        (c.firstName + ' ' + c.lastName).toLowerCase().includes(q),
-      )
-    }
-    return list
+    return list.filter((c) => matchesName(c, search))
   }, [children, activeGroupId, search, uiLanguage()])
 
   const gradesByStudent = useMemo(() => {
@@ -261,14 +443,14 @@ export default function GradesPage() {
     return map
   }, [gradesByStudent, uiLanguage()])
 
-  // Колонки журнала = ВСЕ уроки выбранной четверти по предмету:
+  // Все уроки выбранной четверти по предмету:
   //  • даты по расписанию (дни недели предмета) в пределах четверти;
   //  • плюс даты, где уже есть оценки;
   //  • плюс вручную добавленные уроки.
   const inRange = (d: dayjs.Dayjs) =>
     !d.isBefore(range.start, 'day') && !d.isAfter(range.end, 'day')
 
-  const dateColumns = useMemo(() => {
+  const termColumns = useMemo(() => {
     const set = new Set<string>()
     if (subjectWeekdays.size) {
       let d = range.start
@@ -289,6 +471,13 @@ export default function GradesPage() {
     return Array.from(set).sort()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [subjectWeekdays, grades, extraDates, range, uiLanguage()])
+
+  // Колонки журнала = уроки четверти внутри выбранного диапазона дат. Средний
+  // балл и оценка за четверть считаются по `grades` (вся четверть), а не по ним.
+  const dateColumns = useMemo(
+    () => filterColumnsByRange(termColumns, visibleRange),
+    [termColumns, visibleRange],
+  )
 
   // Группировка колонок-дат по месяцам — для верхней строки шапки.
   const monthGroups = useMemo(() => {
@@ -315,57 +504,84 @@ export default function GradesPage() {
     return map
   }, [grades, uiLanguage()])
 
-  // Посещаемость по датам-урокам (для блокировки оценки отсутствующим).
-  const colsKey = dateColumns.join('|')
+  // Отметки «не был» за показанные даты. Один запрос на весь период: раньше шёл запрос
+  // на каждый урок (30–40 штук на каждую отметку), сервер упирался в лимит запросов,
+  // а ответы с ошибкой молча считались «отметок нет», и все «н» пропадали из журнала.
+  const firstDate = dateColumns[0]
+  const lastDate = dateColumns[dateColumns.length - 1]
   useEffect(() => {
-    if (!activeGroupId || dateColumns.length === 0) {
+    if (!activeGroupId || !firstDate || !lastDate) {
       setAttendanceMap({})
       return
     }
     let cancelled = false
-    Promise.all(
-      dateColumns.map((d) =>
-        http
-          .get<{ studentId: string; status: string }[]>('/v1/attendance', {
-            params: { date: d, groupId: activeGroupId },
-          })
-          .then((r) => ({ date: d, rows: r.data || [] }))
-          .catch(() => ({ date: d, rows: [] as { studentId: string; status: string }[] })),
-      ),
-    ).then((results) => {
-      if (cancelled) return
-      const map: Record<string, Record<string, string>> = {}
-      for (const { date, rows } of results) {
-        for (const row of rows) {
-          ;(map[row.studentId] ||= {})[date] = row.status
+    http
+      .get<{ studentId: string; date: string; status: string; lesson?: boolean }[]>('/v1/attendance/absences', {
+        params: {
+          groupId: activeGroupId,
+          from: firstDate,
+          to: lastDate,
+          subjectId: activeSubjectId ?? undefined,
+        },
+      })
+      .then((r) => {
+        if (cancelled) return
+        const map: Record<string, Record<string, string>> = {}
+        for (const row of r.data || []) {
+          ;(map[row.studentId] ||= {})[String(row.date).slice(0, 10)] = row.lesson
+            ? `LESSON:${activeSubjectId}`
+            : row.status
         }
-      }
-      setAttendanceMap(map)
-    })
+        setAttendanceMap(map)
+      })
+      .catch(() => {
+        // Не прочитали: показанные отметки остаются, а не пропадают.
+        if (!cancelled) {
+          message.warning({ content: uiText("Не удалось загрузить отметки «не был»"), key: 'absences-load' })
+        }
+      })
     return () => {
       cancelled = true
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeGroupId, colsKey])
+  }, [activeGroupId, activeSubjectId, firstDate, lastDate, attendanceVersion])
 
   const absentStatusOf = (studentId: string, date: string): string | null => {
     const s = attendanceMap[studentId]?.[date]
-    return s && s !== 'PRESENT' ? s : null
+    if (!s || s === 'PRESENT') return null
+    if (s.startsWith('LESSON:')) return s === `LESSON:${activeSubjectId}` ? 'LESSON' : null
+    return s
   }
 
   const addLessonDate = (d: string) => {
     setExtraDates((prev) => (prev.includes(d) ? prev : [...prev, d]))
+    // Урок вне показанных дат — расширяем диапазон, чтобы колонка не пропала молча.
+    setStoredRange((prev) =>
+      storeRange(extendToInclude(resolveRange(prev, bounds), bounds, d), bounds),
+    )
   }
 
-  // Авто-прокрутка журнала к последним урокам (вправо).
+  // Авто-прокрутка журнала: к последним урокам (вправо); если выбраны даты —
+  // к их началу, чтобы журнал открывался «от нужного числа».
   useLayoutEffect(() => {
     const el = journalRef.current
     if (el && dateColumns.length > 0) {
-      el.scrollLeft = el.scrollWidth
+      el.scrollLeft = narrowed ? 0 : el.scrollWidth
     }
-  }, [dateColumns.length, activeSubjectId, activeGroupId, activeTermId])
+  }, [
+    dateColumns.length,
+    activeSubjectId,
+    activeGroupId,
+    activeTermId,
+    narrowed,
+    visibleRange.start,
+    visibleRange.end,
+    // таблица появляется после скелетона — тогда тоже прокручиваем к последним урокам
+    gradesReady,
+  ])
 
   const openAdd = (studentId: string, studentName: string, date?: string) => {
+    if (!canGrade) return
     setEditing({ studentId, studentName, date })
     form.resetFields()
     form.setFieldsValue({
@@ -383,14 +599,15 @@ export default function GradesPage() {
       await http.post('/v1/grades', {
         studentId: editing.studentId,
         subjectId: activeSubjectId,
-        value: Number(v.value),
-        type: v.type,
+        ...(v.type === ESSAY
+          ? { essayParts: [Number(v.part1), Number(v.part2)] }
+          : { value: Number(v.value), type: v.type }),
         date: dayjs(v.date).format('YYYY-MM-DD'),
         comment: v.comment || undefined,
       })
       message.success(uiText("Оценка поставлена"))
       setEditing(null)
-      await loadGrades()
+      await Promise.all([loadGrades(), loadTermGrades()])
     } catch (e: any) {
       if (e?.errorFields) return
       message.error(e?.response?.data?.message || uiText("Ошибка"))
@@ -399,11 +616,70 @@ export default function GradesPage() {
     }
   }
 
+  // scope: «весь день» пишется в посещаемость, «урок» — только в этот предмет.
+  const markAttendance = async (
+    studentId: string,
+    date: string,
+    scope: 'day' | 'lesson',
+    absent: boolean,
+  ) => {
+    try {
+      setMarking(true)
+      if (scope === 'lesson') {
+        await http.post('/v1/attendance/lesson', { studentId, subjectId: activeSubjectId, date, absent })
+      } else {
+        await http.post('/v1/attendance/mark', { studentId, date, status: absent ? 'ABSENT' : 'PRESENT' })
+      }
+      const shown = !absent ? 'PRESENT' : scope === 'lesson' ? `LESSON:${activeSubjectId}` : 'ABSENT'
+      setAttendanceMap((prev) => ({ ...prev, [studentId]: { ...prev[studentId], [date]: shown } }))
+      addLessonDate(date)
+      setAttendanceVersion((v) => v + 1)
+      message.success(
+        !absent
+          ? uiText("Отметка убрана")
+          : scope === 'lesson'
+            ? uiText("Отмечено: не был на уроке")
+            : uiText("Отмечено: не был весь день"),
+      )
+      return true
+    } catch (e: any) {
+      message.error(e?.response?.data?.message || uiText("Не удалось отметить"))
+      return false
+    } finally {
+      setMarking(false)
+    }
+  }
+
+  // Почему «не был» на выбранную в окне дату поставить нельзя (null — можно).
+  const modalDay = modalDate ? modalDate.format('YYYY-MM-DD') : null
+  // Одна оценка в день: на выбранную дату уже стоит — вторую не ставим (сервер тоже не примет).
+  const alreadyGraded = uiText("За этот день уже есть оценка. Чтобы исправить, удалите её и поставьте новую.")
+  const modalGraded = !!editing && !!modalDay && !!gradesByStudentDate[editing.studentId]?.[modalDay]?.length
+  const absentBlockReason =
+    !editing || !modalDate || !modalDay
+      ? null
+      : modalDate.isAfter(dayjs(), 'day')
+        ? uiText("«Не был» нельзя поставить на будущий день.")
+        : gradesByStudentDate[editing.studentId]?.[modalDay]?.length
+          ? uiText("За этот день уже есть оценка, поэтому «не был» поставить нельзя.")
+          : null
+
+  const markAbsentFromModal = async (scope: 'day' | 'lesson') => {
+    if (!editing || !modalDay || absentBlockReason) return
+    if (await markAttendance(editing.studentId, modalDay, scope, true)) setEditing(null)
+  }
+
+  const clearAbsentMark = async () => {
+    if (!absentTarget) return
+    const scope = absentTarget.status === 'LESSON' ? 'lesson' : 'day'
+    if (await markAttendance(absentTarget.studentId, absentTarget.date, scope, false)) setAbsentTarget(null)
+  }
+
   const removeGrade = async (g: GradeDto) => {
     try {
       await http.delete(`/v1/grades/${g.id}`)
       message.success(uiText("Удалено"))
-      await loadGrades()
+      await Promise.all([loadGrades(), loadTermGrades()])
     } catch (e: any) {
       message.error(e?.response?.data?.message || uiText("Ошибка"))
     }
@@ -411,6 +687,60 @@ export default function GradesPage() {
 
   const activeSubject = subjects.find((s) => s.id === activeSubjectId)
   const ready = !!activeGroupId && !!activeSubjectId
+
+  // Список «Предмет»: предметы выбранного класса. Пока они грузятся, оставляем уже выбранный
+  // предмет в списке, чтобы вместо названия не мелькал его id.
+  const classSubjectsLoaded = classSubjects !== null && classSubjects.groupId === activeGroupId
+  const subjectsLoading = !!activeGroupId && !classSubjectsLoaded
+  const subjectOptions: SubjectDto[] = classSubjectsLoaded
+    ? classSubjects.items
+    : activeSubject
+      ? [activeSubject]
+      : []
+  const classWithoutSubjects = classSubjectsLoaded && !classSubjects.failed && classSubjects.items.length === 0
+
+  // Значок в колонке «Чет.»: сплошной — поставил учитель, пунктирный — расчётный итог.
+  const renderTermMark = (studentId: string, studentName: string) => {
+    const item = termData?.byStudent[studentId]
+    if (!item) return <span className="gj-term-mark">—</span>
+
+    const byTeacher = item.source === 'TEACHER'
+    const hint = byTeacher
+      ? uiText("Поставил учитель, {0}", dayjs(item.date).format('DD.MM.YYYY')) +
+        (item.calculated.value !== null ? ` · ${uiText("расчёт: {0}", item.calculated.value)}` : '')
+      : item.source === 'SYSTEM'
+        ? uiText("Расчётная: средний балл {0}, оценок: {1}", item.calculated.average, item.calculated.count)
+        : item.calculated.reason === 'OUT_OF_SCALE'
+          ? uiText("Есть оценки выше шкалы школы — расчёта нет")
+          : uiText("Нет оценок — итога пока нет")
+    const className = `gj-term-mark${byTeacher ? ' is-teacher' : item.value !== null ? ' is-system' : ''}`
+    const style =
+      item.value === null
+        ? undefined
+        : byTeacher
+          ? { background: gradeColor(item.value) }
+          : { color: gradeColor(item.value) }
+
+    if (!canGrade) {
+      return (
+        <span className={className} style={style} title={hint}>
+          {item.value ?? '—'}
+        </span>
+      )
+    }
+    return (
+      <button
+        type="button"
+        className={className}
+        style={style}
+        title={hint}
+        aria-label={uiText("Итог четверти: {0} — {1}", studentName, item.value ?? '—')}
+        onClick={() => setTermTarget({ studentId, studentName })}
+      >
+        {item.value ?? '—'}
+      </button>
+    )
+  }
 
   return (
     <div>
@@ -421,7 +751,19 @@ export default function GradesPage() {
         description={uiText("Все уроки четверти по предмету · средний балл и оценка за четверть")}
       />
 
-      {subjects.length === 0 ? (
+      {!canGrade && (
+        <Alert
+          type="info"
+          showIcon
+          style={{ marginBottom: 12 }}
+          message={uiText("Журнал открыт только для просмотра")}
+          description={uiText("Оценки ставит и удаляет учитель предмета.")}
+        />
+      )}
+
+      {noClasses || noSubjects ? (
+        <TeacherNoAccess missing={noClasses ? 'classes' : 'subjects'} />
+      ) : subjects.length === 0 ? (
         <SproutCard>
           <SproutEmpty
             icon={<GraduationCap size={32} strokeWidth={1.8} />}
@@ -432,7 +774,7 @@ export default function GradesPage() {
         </SproutCard>
       ) : (
         <>
-          {/* Фильтры: класс · предмет · четверть · поиск */}
+          {/* Фильтры: класс · предмет · четверть · поиск · даты уроков */}
           <motion.div
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
@@ -463,13 +805,17 @@ export default function GradesPage() {
                     showSearch
                     optionFilterProp="label"
                     style={{ width: '100%' }}
-                    placeholder={uiText("Выберите предмет")}
+                    placeholder={activeGroupId ? uiText("Выберите предмет") : uiText("Сначала выберите класс")}
                     value={activeSubjectId ?? undefined}
                     onChange={(v) => setActiveSubjectId(String(v))}
-                    status={!activeSubjectId ? 'warning' : undefined}
-                    options={subjects.map((s) => ({ value: s.id, label: s.name }))}
+                    // предметы зависят от класса: пока класс не выбран, выбирать нечего
+                    disabled={!activeGroupId}
+                    loading={subjectsLoading}
+                    status={activeGroupId && !activeSubjectId && !classWithoutSubjects ? 'warning' : undefined}
+                    notFoundContent={uiText("В этом классе нет предметов")}
+                    options={subjectOptions.map((s) => ({ value: s.id, label: s.name }))}
                     optionRender={(opt) => {
-                      const s = subjects.find((x) => x.id === opt.value)
+                      const s = subjectOptions.find((x) => x.id === opt.value)
                       return (
                         <Space size={6}>
                           <span
@@ -510,6 +856,51 @@ export default function GradesPage() {
                     allowClear
                     disabled={!ready}
                   />
+                </Col>
+                {classWithoutSubjects && (
+                  <Col xs={24}>
+                    <Alert
+                      type="info"
+                      showIcon
+                      message={
+                        isTeacher
+                          ? uiText("В этом классе нет ваших предметов. Если предмет должен быть здесь, попросите директора добавить урок в расписание класса.")
+                          : uiText("У этого класса пока нет предметов. Добавьте уроки в расписание класса — предметы появятся здесь.")
+                      }
+                    />
+                  </Col>
+                )}
+                <Col xs={24} lg={12}>
+                  <div style={{ fontSize: 11, color: SP.muted, fontWeight: 700, marginBottom: 4 }}>
+                    {" " + uiText("ДАТЫ УРОКОВ") + " "}</div>
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <DatePicker.RangePicker
+                      style={{ flex: 1, minWidth: 0 }}
+                      format="DD.MM.YYYY"
+                      allowClear={false}
+                      placeholder={[uiText("С даты"), uiText("По дату")]}
+                      disabled={!ready}
+                      value={[dayjs(visibleRange.start), dayjs(visibleRange.end)]}
+                      disabledDate={(d) =>
+                        d.isBefore(dayjs(bounds.start), 'day') ||
+                        d.isAfter(dayjs(bounds.end), 'day')
+                      }
+                      onChange={(v) => {
+                        const [from, to] = v ?? []
+                        setStoredRange(
+                          from && to
+                            ? storeRange(
+                                { start: from.format('YYYY-MM-DD'), end: to.format('YYYY-MM-DD') },
+                                bounds,
+                              )
+                            : null,
+                        )
+                      }}
+                    />
+                    <Button onClick={() => setStoredRange(null)} disabled={!ready || !narrowed}>
+                      {uiText("Сбросить")}
+                    </Button>
+                  </div>
                 </Col>
               </Row>
             </Card>
@@ -568,7 +959,13 @@ export default function GradesPage() {
                         </Tag>
                       )}
                       <Text type="secondary" style={{ fontSize: 12 }}>
-                        {visibleChildren.length} {" " + uiText("уч. ·") + " "}{dateColumns.length} {" " + uiText("уроков") + " "}</Text>
+                        {visibleChildren.length} {" " + uiText("уч. ·") + " "}
+                        {gradesReady ? (
+                          <>{dateColumns.length} {" " + uiText("уроков") + " "}</>
+                        ) : (
+                          <span className="gj-sk gj-sk--text" aria-hidden="true" />
+                        )}
+                      </Text>
                     </Space>
                     <DatePicker
                       size="small"
@@ -582,11 +979,48 @@ export default function GradesPage() {
                     />
                   </div>
 
+                  {narrowed && (
+                    <Text
+                      type="secondary"
+                      style={{ display: 'block', fontSize: 12, marginBottom: 10 }}
+                    >
+                      {uiText("Показаны уроки только за выбранные даты. Средний балл и оценка за четверть считаются по всей четверти.")}
+                    </Text>
+                  )}
+
+                  {activeTerm && (
+                    <div className="gj-term-legend">
+                      <b>{uiText("Чет.")}</b>
+                      <span>
+                        <span className="gj-term-mark is-teacher">5</span>
+                        {uiText("поставил учитель")}
+                      </span>
+                      <span>
+                        <span className="gj-term-mark is-system">5</span>
+                        {uiText("расчётная по среднему баллу")}
+                      </span>
+                      {canGrade && (
+                        <span>{uiText("Нажмите на итог, чтобы поставить его самому.")}</span>
+                      )}
+                    </div>
+                  )}
+
+                  {canMarkAbsent && (
+                    <Text
+                      type="secondary"
+                      style={{ display: 'block', fontSize: 12, marginBottom: 10 }}
+                    >
+                      {uiText("Чтобы отметить «не был», нажмите на клетку ученика. Чтобы убрать отметку, нажмите на «н».")}
+                    </Text>
+                  )}
+
                   {visibleChildren.length === 0 ? (
                     <Empty
                       description={uiText("Учеников не найдено")}
                       image={Empty.PRESENTED_IMAGE_SIMPLE}
                     />
+                  ) : !gradesReady ? (
+                    <JournalSkeleton names={visibleChildren.map((c) => `${c.firstName} ${c.lastName}`.trim())} />
                   ) : (
                     <div className="gj-wrap" ref={journalRef}>
                       <table className="gj">
@@ -606,7 +1040,11 @@ export default function GradesPage() {
                             <th
                               rowSpan={2}
                               className="gj-th gj-sticky gj-col-term"
-                              title={uiText("Оценка за четверть (округлённый средний балл)")}
+                              title={
+                                activeTerm
+                                  ? uiText("Итог за четверть: оценка учителя, а без неё расчётная")
+                                  : uiText("Оценка за четверть (округлённый средний балл)")
+                              }
                             >
                               {" " + uiText("Чет.") + " "}</th>
                             {monthGroups.length > 0 ? (
@@ -707,7 +1145,16 @@ export default function GradesPage() {
                                     color: termGrade ? gradeColor(termGrade) : SP.muted,
                                   }}
                                 >
-                                  {termGrade ?? '—'}
+                                  {/* Четвертей в школе нет — показываем только округлённый средний за месяц */}
+                                  {activeTerm ? (
+                                    termPending ? (
+                                      <span className="gj-sk gj-sk--avg" aria-hidden="true" />
+                                    ) : (
+                                      renderTermMark(c.id, fullName)
+                                    )
+                                  ) : (
+                                    (termGrade ?? '—')
+                                  )}
                                 </td>
 
                                 {cols.map((d) => {
@@ -716,9 +1163,10 @@ export default function GradesPage() {
                                       <td
                                         key={d}
                                         className="gj-cell"
+                                        style={canGrade ? undefined : { cursor: 'default' }}
                                         onClick={() => openAdd(c.id, fullName)}
                                       >
-                                        <span className="gj-add">+</span>
+                                        {canGrade && <span className="gj-add">+</span>}
                                       </td>
                                     )
                                   }
@@ -732,9 +1180,23 @@ export default function GradesPage() {
                                     <td
                                       key={d}
                                       className="gj-cell"
-                                      style={mark ? { cursor: 'not-allowed' } : undefined}
+                                      data-date={d}
+                                      style={
+                                        mark
+                                          ? { cursor: canMarkAbsent ? 'pointer' : 'not-allowed' }
+                                          : canGrade ? undefined : { cursor: 'default' }
+                                      }
                                       onClick={() => {
-                                        if (mark) return
+                                        if (mark) {
+                                          if (canMarkAbsent) {
+                                            setAbsentTarget({ studentId: c.id, studentName: fullName, date: d, status: absent! })
+                                          }
+                                          return
+                                        }
+                                        if (cell.length > 0) {
+                                          if (canGrade) message.info(alreadyGraded)
+                                          return
+                                        }
                                         openAdd(c.id, fullName, d)
                                       }}
                                     >
@@ -746,11 +1208,12 @@ export default function GradesPage() {
                                               onClick={(e) => e.stopPropagation()}
                                             >
                                               <Popconfirm
-                                                title={uiText("Удалить оценку {0}?", g.value)}
+                                                disabled={!canGrade}
+                                                title={uiText("Удалить оценку {0}?", formatGrade(g.value))}
                                                 description={
                                                   <div style={{ fontSize: 12 }}>
                                                     <div>
-                                                      {TYPE_LABELS[g.type]} ·{' '}
+                                                      {gradeLabel(g)} ·{' '}
                                                       {dayjs(g.date).format('D MMM')}
                                                     </div>
                                                     {g.comment && <div>«{g.comment}»</div>}
@@ -764,9 +1227,9 @@ export default function GradesPage() {
                                                 <span
                                                   className="gj-grade"
                                                   style={{ background: gradeColor(g.value) }}
-                                                  title={`${TYPE_LABELS[g.type]} · ${dayjs(g.date).format('D MMM')}${g.comment ? ' · ' + g.comment : ''}`}
+                                                  title={`${gradeLabel(g)} · ${dayjs(g.date).format('D MMM')}${g.comment ? ' · ' + g.comment : ''}`}
                                                 >
-                                                  {g.value}
+                                                  {formatGrade(g.value)}
                                                 </span>
                                               </Popconfirm>
                                             </span>
@@ -776,13 +1239,17 @@ export default function GradesPage() {
                                         <span
                                           className="gj-absent"
                                           style={{ color: mark.color }}
-                                          title={uiText("{0} — оценку поставить нельзя", mark.label)}
+                                          title={
+                                            canMarkAbsent
+                                              ? uiText("{0} — нажмите, чтобы убрать отметку", mark.label)
+                                              : uiText("{0} — оценку поставить нельзя", mark.label)
+                                          }
                                         >
                                           {mark.ch}
                                         </span>
-                                      ) : (
+                                      ) : canGrade ? (
                                         <span className="gj-add">+</span>
-                                      )}
+                                      ) : null}
                                     </td>
                                   )
                                 })}
@@ -793,7 +1260,7 @@ export default function GradesPage() {
                       </table>
                     </div>
                   )}
-                  {loading && (
+                  {loading && gradesReady && (
                     <Text type="secondary" style={{ fontSize: 12 }}>
                       {" " + uiText("Загружаю...") + " "}</Text>
                   )}
@@ -803,6 +1270,24 @@ export default function GradesPage() {
           </motion.div>
         </>
       )}
+
+      <TermGradeModal
+        target={
+          termTarget && termData && activeTerm && activeSubject
+            ? {
+                ...termTarget,
+                termId: activeTerm.id,
+                subjectId: activeSubject.id,
+                termName: activeTerm.name,
+                subjectName: activeSubject.name,
+              }
+            : null
+        }
+        item={termTarget ? (termData?.byStudent[termTarget.studentId] ?? null) : null}
+        scaleMax={termData?.scaleMax ?? 5}
+        onClose={() => setTermTarget(null)}
+        onSaved={applyTermGrade}
+      />
 
       {/* Modal */}
       <Modal
@@ -823,30 +1308,83 @@ export default function GradesPage() {
         okText={uiText("Поставить")}
         cancelText={uiText("Отмена")}
         confirmLoading={saving}
+        okButtonProps={{ disabled: modalGraded }}
         destroyOnClose
+        footer={(_, { OkBtn, CancelBtn }) => (
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'flex-end' }}>
+            {canMarkAbsent && (
+              // Своя строка: вчетвером кнопки в окно не помещаются
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, width: '100%' }}>
+                <Button
+                  danger
+                  onClick={() => markAbsentFromModal('lesson')}
+                  loading={marking}
+                  disabled={!!absentBlockReason}
+                >
+                  {uiText("Не был на уроке")}
+                </Button>
+                <Button
+                  danger
+                  type="text"
+                  onClick={() => markAbsentFromModal('day')}
+                  loading={marking}
+                  disabled={!!absentBlockReason}
+                >
+                  {uiText("Не был весь день")}
+                </Button>
+              </div>
+            )}
+            <CancelBtn />
+            <OkBtn />
+          </div>
+        )}
       >
+        {modalGraded && <Alert type="warning" showIcon message={alreadyGraded} style={{ marginBottom: 12 }} />}
         <Form layout="vertical" form={form}>
           <Row gutter={12}>
-            <Col span={12}>
-              <Form.Item
-                name="value"
-                label={uiText("Оценка")}
-                rules={[{ required: true, message: uiText("Введите оценку") }]}
-              >
-                <InputNumber min={1} max={10} style={{ width: '100%' }} />
-              </Form.Item>
-            </Col>
+            {essay ? (
+              (['part1', 'part2'] as const).map((name, i) => (
+                <Col span={6} key={name}>
+                  <Form.Item
+                    name={name}
+                    label={uiText("Оценка {0}", i + 1)}
+                    rules={[{ required: true, message: uiText("Введите оценку") }]}
+                  >
+                    <InputNumber min={1} max={10} precision={0} style={{ width: '100%' }} />
+                  </Form.Item>
+                </Col>
+              ))
+            ) : (
+              <Col span={12}>
+                <Form.Item
+                  name="value"
+                  label={uiText("Оценка")}
+                  rules={[{ required: true, message: uiText("Введите оценку") }]}
+                >
+                  <InputNumber min={1} max={10} style={{ width: '100%' }} />
+                </Form.Item>
+              </Col>
+            )}
             <Col span={12}>
               <Form.Item name="type" label={uiText("Тип")} rules={[{ required: true }]}>
                 <Select
-                  options={Object.entries(TYPE_LABELS).map(([v, l]) => ({
-                    value: v,
-                    label: l,
-                  }))}
+                  options={[
+                    ...Object.entries(TYPE_LABELS).map(([v, l]) => ({ value: v, label: l })),
+                    { value: ESSAY, label: uiText("Изложение") },
+                  ]}
                 />
               </Form.Item>
             </Col>
           </Row>
+          {essay && (
+            <div role="status" style={{ marginTop: -8, marginBottom: 16 }}>
+              {part1 && part2 ? (
+                <b style={{ fontSize: 16 }}>{essayFormula(part1, part2)}</b>
+              ) : (
+                <Text type="secondary">{uiText("Итог — среднее двух оценок, без округления.")}</Text>
+              )}
+            </div>
+          )}
           <Form.Item name="date" label={uiText("Дата")} rules={[{ required: true }]}>
             <DatePicker style={{ width: '100%' }} format="DD.MM.YYYY" />
           </Form.Item>
@@ -854,6 +1392,38 @@ export default function GradesPage() {
             <Input.TextArea rows={2} placeholder={uiText("За что")} />
           </Form.Item>
         </Form>
+        {canMarkAbsent && (
+          <Text type="secondary" style={{ fontSize: 12 }}>
+            {absentBlockReason ??
+              (modalDate?.isSame(dayjs(), 'day')
+                ? uiText("«На уроке» — только по этому предмету, «весь день» — по всем. Это сегодня, поэтому родитель получит уведомление.")
+                : uiText("«На уроке» — только по этому предмету, «весь день» — по всем. Родитель увидит отметку."))}
+          </Text>
+        )}
+      </Modal>
+
+      <Modal
+        title={
+          absentTarget
+            ? `${absentTarget.studentName} · ${dayjs(absentTarget.date).format('DD.MM.YYYY')}`
+            : ''
+        }
+        open={!!absentTarget}
+        onCancel={() => setAbsentTarget(null)}
+        onOk={clearAbsentMark}
+        okText={uiText("Убрать отметку")}
+        cancelText={uiText("Отмена")}
+        confirmLoading={marking}
+        destroyOnClose
+      >
+        <p style={{ marginTop: 0 }}>
+          <b>{absentTarget ? (ABSENT_MARK[absentTarget.status] ?? ABSENT_MARK.ABSENT).label : ''}</b>
+        </p>
+        <Text type="secondary">
+          {absentTarget?.status === 'LESSON'
+            ? uiText("Если убрать отметку, ученик будет считаться присутствующим на этом уроке. После этого можно поставить оценку.")
+            : uiText("Если убрать отметку, ученик будет считаться присутствующим весь этот день. После этого можно поставить оценку.")}
+        </Text>
       </Modal>
     </div>
   )

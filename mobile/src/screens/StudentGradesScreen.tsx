@@ -16,12 +16,19 @@ import GradientView from '../components/GradientView'
 import { ScreenHeading } from '../components/ui'
 import { colors, shadow } from '../theme/colors'
 import { averageColor, gradeTone } from '../lib/gradeStyle'
+import { gradeScaleMax } from '../lib/gradeMarks'
+import { essayCaption, formatGrade, isEssay } from '../lib/essayGrade'
 import { trendLabel, weeklyTrend } from '../lib/gradeTrend'
 import { plural } from '../lib/classes'
 import { studentApi, type StudentGrades } from '../api/student'
 
 import { themedStyles } from '../theme/themedStyles'
 import { notifyError } from '../lib/notify'
+import TermGradesBlock from '../components/TermGradesBlock'
+import AbsencesBlock from '../components/AbsencesBlock'
+import { schoolYearStart } from '../lib/schoolYear'
+import type { AttendanceDay } from '../api/attendance'
+import type { StudentTermReport } from '../api/termGrades'
 const TYPE_LABEL: Record<string, string> = localizeCopy({
   CLASSWORK: 'Классная',
   HOMEWORK: 'Домашняя',
@@ -34,12 +41,24 @@ const TYPE_LABEL: Record<string, string> = localizeCopy({
 /** Оценки ученика: средний балл, предметы с последними оценками и список недавних оценок с комментариями учителя. */
 export default function StudentGradesScreen() {
   const [data, setData] = useState<StudentGrades | null>(null)
+  const [termReport, setTermReport] = useState<StudentTermReport | null>(null)
+  const [absences, setAbsences] = useState<AttendanceDay[] | null>(null)
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
 
   const load = useCallback(async () => {
     try {
-      setData(await studentApi.grades())
+      const [grades, terms, missed, lessons] = await Promise.all([
+        studentApi.grades(),
+        // Раздел периодов у школы может быть выключен — тогда просто без итогов
+        studentApi.termGrades().catch(() => null),
+        // То же с посещаемостью: без раздела — без пропусков
+        studentApi.absences(schoolYearStart()).catch(() => null),
+        studentApi.lessonAbsences(schoolYearStart()).catch(() => []),
+      ])
+      setData(grades)
+      setTermReport(terms)
+      setAbsences(missed && [...missed, ...lessons])
     } catch (e: any) {
       notifyError(e, uiText("Не удалось загрузить оценки"))
     } finally {
@@ -54,6 +73,7 @@ export default function StudentGradesScreen() {
 
   const items = data?.items ?? []
   const averages = data?.averages ?? []
+  const scaleMax = gradeScaleMax(termReport?.scaleMax, items.map((g) => g.value))
 
   // Последние оценки по предметам (от старых к новым, не больше шести)
   const marksBySubject = useMemo(() => {
@@ -105,11 +125,19 @@ export default function StudentGradesScreen() {
         />
 
         {items.length === 0 ? (
-          <EmptyState
-            icon={<GraduationCap size={34} color={colors.muted} />}
-            title={uiText("Оценок пока нет")}
-            hint={uiText("Они появятся здесь, когда учитель их выставит")}
-          />
+          <>
+            {termReport?.terms.length ? (
+              // Итоги четвертей уже есть (учитель поставил без текущих оценок) — «оценок нет» не пишем
+              <TermGradesBlock report={termReport} />
+            ) : (
+              <EmptyState
+                icon={<GraduationCap size={34} color={colors.muted} />}
+                title={uiText("Оценок пока нет")}
+                hint={uiText("Они появятся здесь, когда учитель их выставит")}
+              />
+            )}
+            <AbsencesBlock items={absences} />
+          </>
         ) : (
           <>
             <GradientView from="#12898A" to="#075B5D" style={[styles.avgCard, shadow.lg]}>
@@ -124,6 +152,9 @@ export default function StudentGradesScreen() {
               )}
             </GradientView>
 
+            <TermGradesBlock report={termReport} />
+            <AbsencesBlock items={absences} />
+
             {averages.map((a) => {
               const marks = (marksBySubject.get(a.subject.id) ?? []).slice(-6)
               return (
@@ -134,32 +165,32 @@ export default function StudentGradesScreen() {
                     </Text>
                     <View style={styles.marks}>
                       {marks.map((v, i) => {
-                        const tone = gradeTone(v)
+                        const tone = gradeTone(v, scaleMax)
                         return (
                           <View key={i} style={[styles.mark, { backgroundColor: tone.bg }]}>
-                            <Text style={[styles.markText, { color: tone.fg }]}>{v}</Text>
+                            <Text style={[styles.markText, { color: tone.fg }]}>{formatGrade(v)}</Text>
                           </View>
                         )
                       })}
                     </View>
                   </View>
-                  <Text style={[styles.avg, { color: averageColor(a.average) }]}>{a.average.toFixed(1)}</Text>
+                  <Text style={[styles.avg, { color: averageColor(a.average, scaleMax) }]}>{a.average.toFixed(1)}</Text>
                 </View>
               )
             })}
 
             <Text style={styles.sectionTitle}>{uiText("Последние оценки")}</Text>
             {items.slice(0, 20).map((g) => {
-              const tone = gradeTone(g.value)
+              const tone = gradeTone(g.value, scaleMax)
               return (
                 <View key={g.id} style={styles.recentRow}>
                   <View style={[styles.recentBadge, { backgroundColor: tone.bg }]}>
-                    <Text style={[styles.recentBadgeText, { color: tone.fg }]}>{g.value}</Text>
+                    <Text style={[styles.recentBadgeText, { color: tone.fg }]}>{formatGrade(g.value)}</Text>
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.subjectName}>{g.subject.name}</Text>
                     <Text style={styles.meta}>
-                      {TYPE_LABEL[g.type] ?? g.type} · {dayjs(g.date).format('D MMM')}
+                      {isEssay(g) ? essayCaption(g) : (TYPE_LABEL[g.type] ?? g.type)} · {dayjs(g.date).format('D MMM')}
                     </Text>
                     {g.comment ? <Text style={styles.comment}>{g.comment}</Text> : null}
                   </View>
@@ -200,7 +231,7 @@ const styles = themedStyles(() => ({
   },
   subjectName: { fontSize: 15, fontWeight: '800', color: colors.text },
   marks: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  mark: { width: 30, height: 30, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  mark: { minWidth: 30, paddingHorizontal: 3, height: 30, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   markText: { fontSize: 14, fontWeight: '800' },
   avg: { fontSize: 22, fontWeight: '800', letterSpacing: -0.4 },
   sectionTitle: { fontSize: 16, fontWeight: '800', letterSpacing: -0.2, color: colors.text, marginTop: 6 },

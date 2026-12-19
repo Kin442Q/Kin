@@ -1,6 +1,6 @@
 import { localizeCopy, uiText } from '../i18n/uiText'
 import LanguageSwitcher from '../components/LanguageSwitcher'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   ActivityIndicator,
   Alert,
@@ -9,15 +9,16 @@ import {
   ScrollView,
   View,
 } from 'react-native'
-import { ArrowRight, BookOpen, Eye, EyeOff, GraduationCap, Link2, Lock, User, Users } from 'lucide-react-native'
+import { ArrowRight, BookOpen, Eye, EyeOff, GraduationCap, Link2, Lock, QrCode, User, Users } from 'lucide-react-native'
 import { Text, TextInput } from '../components/Text'
 import Screen from '../components/Screen'
 import Logo from '../components/Logo'
+import QrScannerModal from '../components/QrScannerModal'
 import { colors, shadow } from '../theme/colors'
 import { useAuthStore } from '../store/authStore'
 import { extractStudentToken } from '../lib/studentLink'
 import { authApi } from '../api/auth'
-import { notifyError } from '../lib/notify'
+import { notify, notifyError } from '../lib/notify'
 
 import { themedStyles } from '../theme/themedStyles'
 
@@ -29,6 +30,9 @@ const ROLES: { key: Role; label: string; Icon: typeof User }[] = localizeCopy([
   { key: 'student', label: 'Ученик', Icon: GraduationCap },
 ])
 
+// Смена языка пересобирает экраны: выбранная роль и набранный логин переживают это (пароль — нет).
+let languageDraft: { role: Role; emailOrPhone: string } | null = null
+
 /**
  * Вход: заставка-макет «Вход». Сверху знак и название, заголовок «Хуш омадед!», ниже стеклянная карточка с выбором
  * «Учитель · Родитель · Ученик», полями и кнопкой «Войти». Сама роль берётся из аккаунта; вкладка меняет только
@@ -39,21 +43,27 @@ export default function LoginScreen() {
   const loginWithLink = useAuthStore((s) => s.loginWithLink)
   const loading = useAuthStore((s) => s.loading)
 
-  const [emailOrPhone, setEmailOrPhone] = useState('')
+  const [draft] = useState(() => languageDraft)
+  useEffect(() => {
+    languageDraft = null
+  }, [])
+  const [emailOrPhone, setEmailOrPhone] = useState(draft?.emailOrPhone ?? '')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [focused, setFocused] = useState<'login' | 'password' | null>(null)
-  const [role, setRole] = useState<Role>('parent')
+  const [role, setRole] = useState<Role>(draft?.role ?? 'parent')
   // Ученик может войти и по личной ссылке от классного руководителя вместо логина и пароля
   const [linkMode, setLinkMode] = useState(false)
   const [linkText, setLinkText] = useState('')
   // «Забыли пароль»: ссылка для нового пароля приходит на почту
   const [forgotMode, setForgotMode] = useState(false)
   const [forgotLoading, setForgotLoading] = useState(false)
+  // Вход по QR-коду с карточки: камера читает код, дальше работает та же личная ссылка
+  const [qrOpen, setQrOpen] = useState(false)
 
   const onSubmit = async () => {
     if (!emailOrPhone.trim() || !password) {
-      Alert.alert(uiText("Заполните поля"), uiText("Введите email, телефон или логин и пароль"))
+      notify.fail(uiText("Заполните поля"), uiText("Введите email, телефон или логин и пароль"))
       return
     }
     try {
@@ -71,26 +81,40 @@ export default function LoginScreen() {
     } catch (e: any) {
       // нет связи — красивая плашка; ответ сервера (неверный пароль) — как раньше
       if (!e?.response) notifyError(e)
-      else Alert.alert(uiText("Ошибка входа"), e?.response?.data?.message || uiText("Проверьте логин и пароль"))
+      else notify.fail(uiText("Ошибка входа"), e?.response?.data?.message || uiText("Проверьте логин и пароль"))
     }
   }
 
   const onSubmitForgot = async () => {
     const v = emailOrPhone.trim()
     if (!v) {
-      Alert.alert(uiText("Укажите email"), uiText("Введите email, под которым вы входите, — на него придёт ссылка."))
+      notify.fail(uiText("Укажите email"), uiText("Введите email, под которым вы входите, — на него придёт ссылка."))
       return
     }
     try {
       setForgotLoading(true)
       const res = await authApi.forgotPassword(v.includes('@') ? { email: v.toLowerCase() } : { phone: v })
-      Alert.alert(uiText("Проверьте почту"), res.message)
+      notify.success(uiText("Проверьте почту"), res.message)
       setForgotMode(false)
     } catch (e: any) {
       if (!e?.response) notifyError(e)
-      else Alert.alert(uiText("Не получилось"), e?.response?.data?.message || uiText("Не удалось отправить запрос. Попробуйте позже."))
+      else notify.fail(uiText("Не получилось"), e?.response?.data?.message || uiText("Не удалось отправить запрос. Попробуйте позже."))
     } finally {
       setForgotLoading(false)
+    }
+  }
+
+  /** Вход по токену личной ссылки: общий для вставленной ссылки и для QR-кода. */
+  const signInWithToken = async (token: string) => {
+    try {
+      await loginWithLink(token)
+    } catch (e: any) {
+      if (!e?.response) notifyError(e)
+      else
+        Alert.alert(
+          uiText("Не получилось войти"),
+          e?.response?.data?.message || uiText("Ссылка не работает. Попросите классного руководителя выдать новую."),
+        )
     }
   }
 
@@ -103,17 +127,27 @@ export default function LoginScreen() {
       )
       return
     }
-    try {
-      await loginWithLink(token)
-    } catch (e: any) {
-      if (!e?.response) notifyError(e)
-      else
-        Alert.alert(
-          uiText("Не получилось войти"),
-          e?.response?.data?.message || uiText("Ссылка не работает. Попросите классного руководителя выдать новую."),
-        )
-    }
+    await signInWithToken(token)
   }
+
+  const onQrToken = (token: string) => {
+    setQrOpen(false)
+    void signInWithToken(token)
+  }
+
+  /** Кнопка «Сканировать QR-код с карточки»: только на вкладке ученика. */
+  const qrButton =
+    role === 'student' ? (
+      <Pressable
+        onPress={() => setQrOpen(true)}
+        disabled={loading}
+        accessibilityRole="button"
+        style={({ pressed }) => [styles.qrBtn, pressed && { opacity: 0.85 }]}
+      >
+        <QrCode size={20} color={colors.primaryDeep} />
+        <Text style={styles.qrBtnText}>{uiText("Сканировать QR-код с карточки")}</Text>
+      </Pressable>
+    ) : null
 
   /** Большая бирюзовая кнопка макета: высота 56, скругление 18, стрелка справа от надписи. */
   const SubmitButton = ({ label, onPress, busy }: { label: string; onPress: () => void; busy: boolean }) => (
@@ -160,7 +194,7 @@ export default function LoginScreen() {
         <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
           <View style={styles.logoBlock}>
             <Logo size={17} />
-            <LanguageSwitcher />
+            <LanguageSwitcher onBeforeChange={() => { languageDraft = { role, emailOrPhone } }} />
           </View>
 
           <Text style={styles.heroTitle}>{uiText("Добро пожаловать!")}</Text>
@@ -231,6 +265,8 @@ export default function LoginScreen() {
 
                     <SubmitButton label={uiText("Войти")} onPress={onSubmitLink} busy={loading} />
 
+                    {qrButton}
+
                     <Pressable onPress={() => setLinkMode(false)} accessibilityRole="button">
                       <Text style={styles.link}>{uiText("Войти по логину и паролю")}</Text>
                     </Pressable>
@@ -275,12 +311,14 @@ export default function LoginScreen() {
                           accessibilityRole="button"
                           accessibilityLabel={showPassword ? uiText("Скрыть пароль") : uiText("Показать пароль")}
                         >
-                          {showPassword ? <EyeOff size={22} color="#7A8C8E" /> : <Eye size={22} color="#7A8C8E" />}
+                          {showPassword ? <EyeOff size={22} color={colors.muted} /> : <Eye size={22} color={colors.muted} />}
                         </Pressable>,
                       )}
                     </View>
 
                     <SubmitButton label={uiText("Войти")} onPress={onSubmit} busy={loading} />
+
+                    {qrButton}
 
                     {role === 'student' ? (
                       <Pressable onPress={() => setLinkMode(true)} accessibilityRole="button">
@@ -298,6 +336,8 @@ export default function LoginScreen() {
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
+
+      <QrScannerModal visible={qrOpen} onClose={() => setQrOpen(false)} onToken={onQrToken} />
     </Screen>
   )
 }
@@ -315,7 +355,7 @@ const styles = themedStyles(() => ({
     borderWidth: 1,
     borderColor: colors.glassBorder,
   },
-  roles: { flexDirection: 'row', gap: 4, padding: 4, borderRadius: 16, backgroundColor: 'rgba(16,40,42,0.06)' },
+  roles: { flexDirection: 'row', gap: 4, padding: 4, borderRadius: 16, backgroundColor: colors.surfaceAlt },
   roleBtn: {
     flex: 1,
     height: 44,
@@ -342,12 +382,12 @@ const styles = themedStyles(() => ({
     alignItems: 'center',
     borderRadius: 16,
     borderWidth: 1.5,
-    borderColor: 'rgba(16,40,42,0.1)',
-    backgroundColor: 'rgba(255,255,255,0.85)',
+    borderColor: colors.border,
+    backgroundColor: colors.field,
   },
-  inputWrapFocus: { borderColor: '#0D7A7C' },
+  inputWrapFocus: { borderColor: colors.primary },
   inputIcon: { position: 'absolute', left: 14, top: 0, bottom: 0, justifyContent: 'center' },
-  input: { flex: 1, fontSize: 16, fontWeight: '600', color: '#10282A', paddingVertical: 16, paddingLeft: 48, paddingRight: 46 },
+  input: { flex: 1, fontSize: 16, fontWeight: '600', color: colors.text, paddingVertical: 16, paddingLeft: 48, paddingRight: 46 },
   eye: { position: 'absolute', right: 8, top: 8, width: 38, height: 38, alignItems: 'center', justifyContent: 'center' },
   submit: {
     height: 56,
@@ -359,7 +399,19 @@ const styles = themedStyles(() => ({
     gap: 8,
   },
   submitText: { fontSize: 16, fontWeight: '800', color: '#FFFFFF' },
-  link: { textAlign: 'center', fontSize: 14, fontWeight: '700', color: '#0D7A7C', paddingVertical: 4 },
+  link: { textAlign: 'center', fontSize: 14, fontWeight: '700', color: colors.primaryDeep, paddingVertical: 4 },
+  qrBtn: {
+    height: 52,
+    borderRadius: 16,
+    borderWidth: 1.5,
+    borderColor: 'rgba(13,122,124,0.35)',
+    backgroundColor: 'rgba(13,122,124,0.08)',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+  },
+  qrBtnText: { fontSize: 15, fontWeight: '800', color: colors.primaryDeep },
   sectionTitle: { fontSize: 22, fontWeight: '800', color: colors.text },
   sectionSub: { fontSize: 14, lineHeight: 20, color: colors.muted, marginTop: -8 },
 }))

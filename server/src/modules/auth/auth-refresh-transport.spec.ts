@@ -45,7 +45,7 @@ describe('refresh-токен: сайт — cookie, мобильное прило
       loginWithStudentLink: jest.fn().mockResolvedValue(tokens),
       logout: jest.fn().mockResolvedValue(undefined),
     }
-    const controller = new AuthController(auth as never, {} as never)
+    const controller = new AuthController(auth as never, {} as never, {} as never)
 
     it('сайт: refresh-токена в теле нет, он только в cookie', async () => {
       const r = res()

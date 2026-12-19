@@ -1,6 +1,7 @@
 import { uiText } from '../i18n/uiText'
 import axios, { AxiosRequestConfig } from 'axios'
 import { useAuthStore } from '../store/authStore'
+import { isForeignToken, reloadIfAccountChanged } from '../lib/sessionGuard'
 
 const baseURL = (import.meta.env.VITE_API_URL as string) || '/api'
 
@@ -68,6 +69,8 @@ async function refreshAccessToken(): Promise<string | null> {
       | { accessToken?: string }
       | undefined
     const token = payload?.accessToken ?? null
+    // cookie уже чужая (в этом браузере вошли под другим аккаунтом) — токен не берём
+    if (token && isForeignToken(token)) return null
     if (token) useAuthStore.getState().setToken(token)
     return token
   } catch {
@@ -139,8 +142,9 @@ http.interceptors.response.use(
         ;(config.headers as Record<string, string>).Authorization = `Bearer ${newToken}`
         return http(config)
       }
-      // Обновить не удалось — выходим.
-      useAuthStore.getState().logout()
+      // Обновить не удалось — выходим. Но если в соседней вкладке уже другой вход,
+      // не стираем его, а открываем эту вкладку под ним.
+      if (!reloadIfAccountChanged()) useAuthStore.getState().logout()
       return Promise.reject(error)
     }
 

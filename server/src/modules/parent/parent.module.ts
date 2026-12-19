@@ -19,6 +19,9 @@ import { FeaturesService } from '../features/features.service'
 import { RolesGuard } from '../../common/guards/roles.guard'
 import { CurrentUser } from '../../common/decorators/current-user.decorator'
 import type { AuthUser } from '../../common/types/jwt-payload'
+import { buildStudentTermReport } from '../term-grades/term-grade-report'
+import { missedLessons } from '../attendance/lesson-absences'
+import { kidsOfParent } from '../../common/parent-kids'
 
 /** Prisma Decimal/строка/число → чистый number. */
 function num(v: unknown): number {
@@ -37,7 +40,7 @@ function normPayment<T extends { amount: unknown } | null>(p: T): T {
 /**
  * Парент-API: единая точка доступа для мобильного приложения родителя.
  * Все эндпоинты строго ограничены ребёнком, привязанным к текущему пользователю
- * (через User.childId или Student.parents[]).
+ * (основной — User.childId, остальные — User.extraKids: один аккаунт на номер держит всех детей номера).
  */
 @Injectable()
 class ParentService {
@@ -46,15 +49,12 @@ class ParentService {
     private readonly features: FeaturesService,
   ) {}
 
-  /** Список детей текущего родителя (childId + many-to-many parents). */
+  /** Список детей текущего родителя: основной (childId) и дополнительные (extraKids). */
   async myKids(user: AuthUser) {
     return this.prisma.student.findMany({
       where: {
         status: 'ACTIVE',
-        OR: [
-          { id: user.childId ?? '__none__' },
-          { parents: { some: { id: user.sub } } },
-        ],
+        OR: kidsOfParent(user),
       },
       include: {
         group: {
@@ -69,10 +69,7 @@ class ParentService {
     const kid = await this.prisma.student.findFirst({
       where: {
         id: kidId,
-        OR: [
-          { id: user.childId ?? '__none__' },
-          { parents: { some: { id: user.sub } } },
-        ],
+        OR: kidsOfParent(user),
       },
       include: {
         group: {
@@ -106,6 +103,11 @@ class ParentService {
       },
       orderBy: { date: 'desc' },
     })
+  }
+
+  async kidLessonAbsences(user: AuthUser, kidId: string, from?: string, to?: string) {
+    await this.ensureKidAccess(user, kidId)
+    return missedLessons(this.prisma, kidId, { from, to })
   }
 
   async kidPayments(user: AuthUser, kidId: string) {
@@ -181,6 +183,12 @@ class ParentService {
       ...m,
       average: m.count ? Number((m.sum / m.count).toFixed(2)) : 0,
     }))
+  }
+
+  /** Итоги четвертей ребёнка: оценка учителя, а без неё расчётная (см. term-grades). */
+  async kidTermGrades(user: AuthUser, kidId: string) {
+    const kid = await this.ensureKidAccess(user, kidId)
+    return buildStudentTermReport(this.prisma, kid)
   }
 
   async kidHomework(user: AuthUser, kidId: string) {
@@ -303,6 +311,18 @@ class ParentController {
     return this.service.kidAttendance(user, id, from, to)
   }
 
+  /** Отдельно от attendance: старые приложения считают каждую запись там пропуском всего дня. */
+  @Feature('attendance')
+  @Get('kids/:id/lesson-absences')
+  kidLessonAbsences(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+  ) {
+    return this.service.kidLessonAbsences(user, id, from, to)
+  }
+
   @Feature('payments')
   @Get('kids/:id/payments')
   kidPayments(@CurrentUser() user: AuthUser, @Param('id') id: string) {
@@ -329,6 +349,12 @@ class ParentController {
     @Query('to') to?: string,
   ) {
     return this.service.kidGradeStats(user, id, from, to)
+  }
+
+  @Feature('grades', 'terms')
+  @Get('kids/:id/term-grades')
+  kidTermGrades(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.service.kidTermGrades(user, id)
   }
 
   @Feature('homework')

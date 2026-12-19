@@ -4,6 +4,7 @@ import type { Prisma } from '@prisma/client'
 import { PrismaService } from '../../infrastructure/prisma/prisma.service'
 import { assertCanManage, requireSchool } from '../../common/content-access'
 import type { AuthUser } from '../../common/types/jwt-payload'
+import { kidsOfParent } from '../../common/parent-kids'
 import { ClassAccessService } from '../class-access/class-access.service'
 import { FilesService, toFileView } from '../files/files.service'
 import { CreateLessonMaterialDto, LESSON_MATERIAL_TTL_DAYS } from './lesson-materials.dto'
@@ -60,7 +61,7 @@ export class LessonMaterialsService {
       const kids = await this.prisma.student.findMany({
         where: {
           status: 'ACTIVE',
-          OR: [{ id: user.childId ?? '__none__' }, { parents: { some: { id: user.sub } } }],
+          OR: kidsOfParent(user),
         },
         select: { groupId: true },
       })
@@ -113,6 +114,7 @@ export class LessonMaterialsService {
         select: { id: true },
       })
       if (!s) throw new NotFoundException('Предмет не найден')
+      await this.classAccess.assertTeacherSubject(user, dto.subjectId)
     }
 
     const description = dto.description?.trim() || null

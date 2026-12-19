@@ -13,6 +13,8 @@ import {
 import { Server, Socket } from 'socket.io'
 
 import { PrismaService } from '../../infrastructure/prisma/prisma.service'
+import { canAccessConversation, chatClassIds, CHAT_CLASS_SELECT } from './chat-access'
+import { corsOriginCallback } from '../../common/cors-origins'
 
 interface AuthedSocket extends Socket {
   userId?: string
@@ -26,8 +28,9 @@ interface AuthedSocket extends Socket {
  *
  * Подключение: клиент передаёт JWT в handshake.auth.token.
  * Комнаты:
- *   conv:<conversationId> — конкретная переписка (кто в ней сейчас)
- *   user:<userId>         — личная комната (для бейджей/списка)
+ *   conv:<conversationId> — конкретная переписка (кто в ней сейчас). Войти можно
+ *                           только по правилу доступа из chat-access.ts
+ *   user:<userId>         — личная комната (для бейджей/списка), только сам пользователь
  *
  * События ОТ сервера:
  *   message      — новое сообщение { conversationId, ...message }
@@ -35,7 +38,8 @@ interface AuthedSocket extends Socket {
  */
 @Injectable()
 @WebSocketGateway({
-  cors: { origin: true, credentials: true },
+  // Только наш сайт (см. common/cors-origins.ts); приложение шлёт запросы без Origin.
+  cors: { origin: corsOriginCallback, credentials: true },
   // тот же путь по умолчанию /socket.io
 })
 export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
@@ -62,6 +66,15 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
       const payload = await this.jwt.verifyAsync(token, {
         secret: this.config.get<string>('jwt.accessSecret'),
       })
+      // Отключённый пользователь не должен слушать чат, пока у него не истёк токен доступа.
+      const account = await this.prisma.user.findUnique({
+        where: { id: payload.sub },
+        select: { isActive: true },
+      })
+      if (!account?.isActive) {
+        client.disconnect()
+        return
+      }
       client.userId = payload.sub
       client.role = payload.role
       client.kindergartenId = payload.kindergartenId ?? null
@@ -88,16 +101,23 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
       where: { id: data.conversationId },
     })
     if (!conv) return
-    // доступ: родитель-владелец, учитель группы, админ учреждения
-    const ok =
-      conv.parentId === client.userId ||
-      (client.role === 'TEACHER' && conv.groupId === client.groupId) ||
-      ((client.role === 'ADMIN' || client.role === 'SUPER_ADMIN') &&
-        (!client.kindergartenId ||
-          conv.kindergartenId === client.kindergartenId))
-    if (ok) {
-      client.join(`conv:${data.conversationId}`)
+    // Доступ — по тому же правилу, что и в REST (chat-access.ts): родитель-владелец,
+    // учитель-собеседник (GENERAL), администрация школы (только канал ADMIN).
+    const ok = canAccessConversation(
+      {
+        id: client.userId,
+        role: client.role ?? '',
+        kindergartenId: client.kindergartenId,
+      },
+      conv,
+    )
+    if (!ok) return
+    // учитель — только пока у него открыт класс этой переписки
+    if (client.role === 'TEACHER') {
+      const me = await this.prisma.user.findUnique({ where: { id: client.userId }, select: CHAT_CLASS_SELECT })
+      if (!chatClassIds(me).includes(conv.groupId)) return
     }
+    client.join(`conv:${data.conversationId}`)
   }
 
   @SubscribeMessage('leave')
