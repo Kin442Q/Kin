@@ -71,9 +71,6 @@ interface DataState {
 
   pushNotification: (n: Omit<AppNotification, 'id' | 'createdAt' | 'read'>) => void
   markAllNotificationsRead: () => void
-
-  /** Полное заполнение демо-данных */
-  seedDemo: () => void
   /** Полный сброс */
   resetAll: () => void
 }
@@ -176,20 +173,6 @@ export const useDataStore = create<DataState>()(
         set((s) => ({
           notifications: s.notifications.map((n) => ({ ...n, read: true })),
         })),
-
-      seedDemo: () => set(() => ({
-        groups: [],
-        children: [],
-        staff: [],
-        attendance: [],
-        payments: [],
-        expenses: [],
-        extraIncome: [],
-        schedule: [],
-        menu: [],
-        notifications: [],
-        accounts: [],
-      })),
       resetAll: () =>
         set(() => ({
           groups: [],

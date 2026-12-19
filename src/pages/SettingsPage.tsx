@@ -7,7 +7,6 @@ import {
   Form,
   Input,
   InputNumber,
-  Popconfirm,
   Row,
   Select,
   Space,
@@ -18,8 +17,6 @@ import {
 } from 'antd'
 import {
   BulbOutlined,
-  ReloadOutlined,
-  FileDoneOutlined,
   HomeOutlined,
   EnvironmentOutlined,
   AimOutlined,
@@ -30,7 +27,6 @@ import { motion } from 'framer-motion'
 import { SproutPageHeader } from '../components/sprout'
 import { roleLabel } from '../lib/roles'
 import { useThemeStore } from '../store/themeStore'
-import { useDataStore } from '../store/dataStore'
 import { useAuthStore } from '../store/authStore'
 import InstitutionMap from '../components/InstitutionMap'
 import { ChangePasswordCard } from '../components/ChangePasswordForm'
@@ -38,7 +34,7 @@ import { ChangeEmailCard } from '../components/ChangeEmailForm'
 import { http } from '../api'
 import { LANGS, useLangStore, useT, type Lang } from '../i18n'
 
-const { Text, Title } = Typography
+const { Text } = Typography
 
 export default function SettingsPage() {
   const { message } = AntdApp.useApp()
@@ -47,8 +43,6 @@ export default function SettingsPage() {
   const setLang = useLangStore((s) => s.setLang)
   const mode = useThemeStore((s) => s.mode)
   const setMode = useThemeStore((s) => s.setMode)
-  const seed = useDataStore((s) => s.seedDemo)
-  const reset = useDataStore((s) => s.resetAll)
   const user = useAuthStore((s) => s.user)
   const updateUser = useAuthStore((s) => s.updateUser)
 
@@ -386,50 +380,6 @@ export default function SettingsPage() {
                   <Tag color="cyan">{roleLabel(user)}</Tag>
                 </Space>
               </div>
-            </Card>
-          </motion.div>
-        </Col>
-
-        <Col xs={24} md={12}>
-          <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3, delay: 0.1 }}>
-            <Card className="glass" bordered={false} title={<><FileDoneOutlined /> {t('settings.data')}</>}>
-              <Text type="secondary">{t('settings.dataHelp')}</Text>
-              <Space className="mt-3" wrap>
-                <Button
-                  icon={<ReloadOutlined />}
-                  onClick={() => {
-                    seed()
-                    message.success(t('settings.demoLoaded'))
-                  }}
-                >
-                  {t('settings.loadDemo')}
-                </Button>
-                <Popconfirm
-                  title={t('settings.resetTitle')}
-                  description={t('settings.resetDesc')}
-                  okText={t('settings.resetOk')}
-                  cancelText={t('common.cancel')}
-                  onConfirm={() => {
-                    reset()
-                    message.success(t('settings.resetDone'))
-                  }}
-                >
-                  <Button danger>{t('settings.resetAll')}</Button>
-                </Popconfirm>
-              </Space>
-              <Divider />
-              <Title level={5} style={{ marginTop: 0 }}>
-                {t('settings.sysInfo')}
-              </Title>
-              <ul className="text-sm space-y-1">
-                <li>
-                  {t('settings.version')} <Tag color="purple">v2.0</Tag>
-                </li>
-                <li>{t('settings.storage')}</li>
-                <li>
-                  {t('settings.localeLine')} {t('settings.localeName')}
-                </li>
-              </ul>
             </Card>
           </motion.div>
         </Col>
