@@ -17,19 +17,17 @@ export interface LessonDayRules {
 
 interface Lesson {
   dayOfWeek: number
-  teacherId: string | null
   subject: { id: string } | null
 }
 
 /**
- * Дни недели, когда этот учитель ведёт предмет у класса. Берём уроки предмета, закреплённые за ним или без учителя;
- * если все закреплены за другими (замена, неточное расписание) — все уроки предмета. null — предмета в расписании нет.
+ * Дни недели, когда у класса урок по предмету. Учителя урока не смотрим: в расписании часто записан
+ * другой учитель (замена, совместитель, вторая учётная запись), а урок в классе от этого не пропадает.
+ * null — предмета в расписании нет.
  */
-export function lessonWeekdays(lessons: Lesson[], subjectId: string, teacherId: string | undefined): Set<number> | null {
-  const ofSubject = lessons.filter((l) => l.subject?.id === subjectId)
-  const mine = ofSubject.filter((l) => l.teacherId === null || l.teacherId === teacherId)
-  const list = mine.length ? mine : ofSubject
-  return list.length ? new Set(list.map((l) => l.dayOfWeek)) : null
+export function lessonWeekdays(lessons: Lesson[], subjectId: string): Set<number> | null {
+  const days = lessons.filter((l) => l.subject?.id === subjectId).map((l) => l.dayOfWeek)
+  return days.length ? new Set(days) : null
 }
 
 const toUtc = (day: string) => new Date(`${day}T00:00:00Z`)

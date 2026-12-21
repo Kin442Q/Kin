@@ -31,20 +31,16 @@ const rules = (patch: Partial<LessonDayRules> = {}): LessonDayRules => ({
 describe('дни недели урока', () => {
   it('только выбранный предмет', () => {
     const list = [lesson(1, 'bio'), lesson(4, 'bio'), lesson(2, 'math'), lesson(3, null)]
-    expect(lessonWeekdays(list, 'bio', 't1')).toEqual(new Set([1, 4]))
+    expect(lessonWeekdays(list, 'bio')).toEqual(new Set([1, 4]))
   })
 
-  it('свои и без учителя; чужие часы предмета не в счёт', () => {
-    const list = [lesson(1, 'eng', 't1'), lesson(2, 'eng', 't2'), lesson(5, 'eng')]
-    expect(lessonWeekdays(list, 'eng', 't1')).toEqual(new Set([1, 5]))
-  })
-
-  it('все часы записаны на другого — берём часы предмета, а не закрываем весь календарь', () => {
-    expect(lessonWeekdays([lesson(2, 'eng', 't2')], 'eng', 't1')).toEqual(new Set([2]))
+  it('урок записан на другого учителя — день всё равно открыт (жалоба владельца: математика в понедельник у 5Б)', () => {
+    const list = [lesson(1, 'math', 'mavlododova'), lesson(2, 'math')]
+    expect(lessonWeekdays(list, 'math')).toEqual(new Set([1, 2]))
   })
 
   it('предмета в расписании нет — null', () => {
-    expect(lessonWeekdays([lesson(2, 'math')], 'bio', 't1')).toBeNull()
+    expect(lessonWeekdays([lesson(2, 'math')], 'bio')).toBeNull()
   })
 })
 

@@ -367,12 +367,12 @@ export default function TeacherGradesScreen() {
       today,
       weekdays:
         schedule && schedule.groupId === groupId && activeSubjectId
-          ? lessonWeekdays(schedule.lessons, activeSubjectId, user?.id)
+          ? lessonWeekdays(schedule.lessons, activeSubjectId)
           : null,
       terms,
       graded: new Set(grades.filter((g) => inClass.has(g.studentId)).map((g) => g.date.slice(0, 10))),
     }
-  }, [today, schedule, groupId, activeSubjectId, user?.id, terms, grades, students])
+  }, [today, schedule, groupId, activeSubjectId, terms, grades, students])
 
   const visibleStudents = useMemo(() => students.filter((x) => matchesName(x, query)), [students, query])
   // Клавиатура только для ученика, которого видно: иначе поиск спрятал бы его, а оценка ушла бы ему
