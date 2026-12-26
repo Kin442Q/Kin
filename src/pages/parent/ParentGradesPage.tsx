@@ -18,6 +18,7 @@ import { SP, SproutPageHeader } from '../../components/sprout'
 import KidSwitcher from '../../components/parent/KidSwitcher'
 import TermGradesCard from '../../components/TermGradesCard'
 import AbsencesCard from '../../components/AbsencesCard'
+import MonthSummaryCard from '../../components/MonthSummaryCard'
 import { schoolYearStart } from '../../lib/schoolYear'
 import type { StudentTermReport } from '../../api/termGradesApi'
 import {
@@ -135,6 +136,7 @@ export default function ParentGradesPage() {
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.2 }}
         >
+          <MonthSummaryCard key={`month-${activeKidId}`} grades={grades} />
           <TermGradesCard key={activeKidId} report={termReport} />
           <AbsencesCard items={attendance} />
 

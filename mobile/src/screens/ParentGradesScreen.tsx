@@ -28,6 +28,7 @@ import { themedStyles } from '../theme/themedStyles'
 import { notifyError } from '../lib/notify'
 import TermGradesBlock from '../components/TermGradesBlock'
 import AbsencesBlock from '../components/AbsencesBlock'
+import MonthSummaryBlock from '../components/MonthSummaryBlock'
 import { schoolYearStart } from '../lib/schoolYear'
 import type { AttendanceDay } from '../api/attendance'
 import type { StudentTermReport } from '../api/termGrades'
@@ -212,6 +213,7 @@ export default function ParentGradesScreen() {
               </View>
             </View>
 
+            <MonthSummaryBlock key={`month-${kid.id}`} grades={grades} />
             <TermGradesBlock key={kid.id} report={termReport?.kidId === kid.id ? termReport.report : null} />
             <AbsencesBlock key={`absences-${kid.id}`} items={attendance?.kidId === kid.id ? attendance.items : null} />
 
