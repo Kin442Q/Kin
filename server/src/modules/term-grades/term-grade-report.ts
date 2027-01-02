@@ -1,6 +1,7 @@
 import type { PrismaService } from '../../infrastructure/prisma/prisma.service'
 import { GRADE_THRESHOLDS } from '../ministry/ministry.service'
-import { calculateTermGrade, resolveTermGrade, type TermGradeSource } from './term-grade-calc'
+import { pickQuarters, schoolYearOf } from '../terms/quarters'
+import { calculatePeriodGrade, calculateTermGrade, resolveTermGrade, type TermGradeSource } from './term-grade-calc'
 
 /** Максимальная оценка по шкале школы (5 или 10). Школа не найдена — пятибалльная. */
 export async function scaleMaxOf(prisma: PrismaService, kindergartenId: string | null | undefined): Promise<number> {
@@ -19,6 +20,8 @@ export interface StudentTermSubject {
   /** Средний балл по оценкам периода (null — оценок нет или они вне шкалы). */
   average: number | null
   count: number
+  /** Полугодие и год: итоги четвертей, из которых получена оценка. */
+  parts?: number[]
 }
 
 export interface StudentTermReport {
@@ -26,7 +29,10 @@ export interface StudentTermReport {
   terms: Array<{
     id: string
     name: string
+    /** Тип периода школы либо HALF / YEAR — полугодовая и годовая, посчитанные из четвертей. */
     type: string
+    /** Для HALF: 1 или 2. */
+    number?: number
     startDate: string
     endDate: string
     /** Период уже закончился: расчётные итоги больше не «предварительные». */
@@ -121,5 +127,55 @@ export async function buildStudentTermReport(
       subjects,
     })
   }
-  return { scaleMax, terms: result }
+  return { scaleMax, terms: withHalvesAndYear(terms, result) }
+}
+
+/**
+ * Добавляет к четвертям полугодовые и годовую. Они идут отдельными «периодами» сразу после своей
+ * последней четверти, поэтому уже установленные приложения тоже их показывают.
+ */
+function withHalvesAndYear(
+  terms: Parameters<typeof pickQuarters>[0],
+  reported: StudentTermReport['terms'],
+): StudentTermReport['terms'] {
+  const result = [...reported]
+  for (const schoolYear of new Set(terms.map((t) => schoolYearOf(t.startDate)))) {
+    const quarters = pickQuarters(terms, schoolYear).map((q) => reported.find((r) => r.id === q?.id))
+    const add = (id: string, name: string, part: typeof quarters, extra: { type: string; number?: number }) => {
+      const full = part.filter((q): q is StudentTermReport['terms'][number] => !!q)
+      if (full.length !== part.length) return
+      const subjects: StudentTermSubject[] = []
+      for (const row of full[0].subjects) {
+        const rows = full.map((q) => q.subjects.find((s) => s.subject.id === row.subject.id))
+        const grade = calculatePeriodGrade(rows.map((r) => r?.value ?? null))
+        if (!grade) continue
+        subjects.push({
+          subject: row.subject,
+          value: grade.value,
+          source: 'SYSTEM',
+          date: rows.map((r) => r!.date.slice(0, 10)).sort()[rows.length - 1],
+          average: grade.average,
+          count: grade.parts.length,
+          parts: grade.parts,
+        })
+      }
+      if (subjects.length === 0) return
+      const last = full[full.length - 1]
+      // Год — после второго полугодия, если оно есть
+      const after = Math.max(result.indexOf(last), result.findIndex((r) => r.id === `half2-${schoolYear}`))
+      result.splice(after + 1, 0, {
+        id,
+        name,
+        ...extra,
+        startDate: full[0].startDate,
+        endDate: last.endDate,
+        finished: full.every((q) => q.finished),
+        subjects,
+      })
+    }
+    add(`half1-${schoolYear}`, '1 полугодие', quarters.slice(0, 2), { type: 'HALF', number: 1 })
+    add(`half2-${schoolYear}`, '2 полугодие', quarters.slice(2, 4), { type: 'HALF', number: 2 })
+    add(`year-${schoolYear}`, 'Годовая', quarters, { type: 'YEAR' })
+  }
+  return result
 }

@@ -103,3 +103,22 @@ export function resolveTermGrade(
     calculated,
   }
 }
+
+export interface PeriodGrade {
+  value: number
+  average: number
+  /** Итоги четвертей, из которых получена оценка. */
+  parts: number[]
+}
+
+/**
+ * Полугодовая (нимсола) и годовая (солона): среднее ИТОГОВ четвертей, «половина — вверх».
+ * Годовая берётся из всех четырёх четвертей, а не из двух полугодовых: иначе балл округлялся бы
+ * дважды (5, 4, 4, 4 дали бы 5). Нет итога хотя бы за одну четверть — оценки нет.
+ */
+export function calculatePeriodGrade(quarters: readonly (number | null)[]): PeriodGrade | null {
+  const parts = quarters.filter((v): v is number => v !== null)
+  if (parts.length === 0 || parts.length !== quarters.length) return null
+  const sum = parts.reduce((a, b) => a + b, 0)
+  return { value: roundHalfUp(sum, parts.length), average: Number((sum / parts.length).toFixed(2)), parts }
+}

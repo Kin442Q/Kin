@@ -100,6 +100,19 @@ export default function TermsPage() {
     }
   }
 
+  const [filling, setFilling] = useState(false)
+  const fillQuarters = async () => {
+    setFilling(true)
+    try {
+      setItems(await termsApi.createQuarters())
+      message.success(uiText("Четверти 1–4 готовы. Проверьте их даты."))
+    } catch (e: any) {
+      message.error(e?.response?.data?.message || uiText("Ошибка"))
+    } finally {
+      setFilling(false)
+    }
+  }
+
   const remove = async (t: TermDto) => {
     try {
       await termsApi.remove(t.id)
@@ -120,8 +133,11 @@ export default function TermsPage() {
         iconAccent="lilac"
         description={uiText("Четверти / триместры / полугодия — по ним группируются оценки в журнале")}
         actions={
-          <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
-            {" " + uiText("Новый период") + " "}</Button>
+          <Space wrap>
+            <Button loading={filling} onClick={fillQuarters}>{uiText("Добавить 4 четверти")}</Button>
+            <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
+              {" " + uiText("Новый период") + " "}</Button>
+          </Space>
         }
       />
 

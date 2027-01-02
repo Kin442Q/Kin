@@ -8,13 +8,29 @@ import {
 import { PrismaService } from '../../infrastructure/prisma/prisma.service'
 import { ClassAccessService } from '../class-access/class-access.service'
 import type { AuthUser } from '../../common/types/jwt-payload'
-import { calculateTermGrade, resolveTermGrade } from './term-grade-calc'
+import {
+  defaultQuarterDates,
+  ensureQuarters,
+  pickQuarters,
+  QUARTER_NUMBERS,
+  schoolToday,
+  schoolYearOf,
+} from '../terms/quarters'
+import { calculatePeriodGrade, calculateTermGrade, resolveTermGrade } from './term-grade-calc'
 import { scaleMaxOf } from './term-grade-report'
 
 export interface StudentTermGradeKey {
   termId: string
   subjectId: string
   studentId: string
+}
+
+export interface YearMark {
+  studentId: string
+  /** 1–4 */
+  quarter: number
+  /** null — убрать оценку учителя (снова действует расчёт). */
+  value: number | null
 }
 
 const SET_BY = { select: { id: true, fullName: true } }
@@ -171,5 +187,105 @@ export class TermGradesService {
       where: { studentId: key.studentId, subjectId: key.subjectId, termId: key.termId },
     })
     return this.one(term, key)
+  }
+
+  /** Класс и предмет одной школы, доступные пользователю. */
+  private async loadClass(user: AuthUser, groupId: string, subjectId: string) {
+    const [group, subject] = await Promise.all([
+      this.prisma.group.findUnique({ where: { id: groupId }, select: { id: true, kindergartenId: true } }),
+      this.prisma.subject.findUnique({ where: { id: subjectId }, select: { id: true, kindergartenId: true } }),
+    ])
+    if (!group) throw new NotFoundException('Класс не найден')
+    if (!subject) throw new NotFoundException('Предмет не найден')
+    await this.access.assertStaffAccess(user, group)
+    if (!group.kindergartenId || group.kindergartenId !== subject.kindergartenId) {
+      throw new ForbiddenException('Объект из другого учреждения')
+    }
+    await this.assertTeacherSubject(user, subjectId)
+    return group.kindergartenId
+  }
+
+  /** Итоговые оценки класса за учебный год: четыре четверти, полугодовые (нимсола) и годовая (солона). */
+  async year(user: AuthUser, params: { groupId: string; subjectId: string }) {
+    const kindergartenId = await this.loadClass(user, params.groupId, params.subjectId)
+    const today = schoolToday()
+    const schoolYear = schoolYearOf(today)
+    const [terms, students, scaleMax] = await Promise.all([
+      this.prisma.term.findMany({ where: { kindergartenId, type: 'QUARTER' } }),
+      this.prisma.student.findMany({ where: { groupId: params.groupId }, select: { id: true } }),
+      scaleMaxOf(this.prisma, kindergartenId),
+    ])
+    const quarters = pickQuarters(terms, schoolYear)
+    const ids = students.map((s) => s.id)
+    const views = await Promise.all(quarters.map((q) => (q ? this.views(q, params.subjectId, ids) : null)))
+
+    return {
+      scaleMax,
+      schoolYear,
+      quarters: quarters.map((q, i) => ({
+        number: i + 1,
+        term: q && { id: q.id, name: q.name, startDate: q.startDate, endDate: q.endDate },
+        started: (q ?? defaultQuarterDates(i + 1, schoolYear)).startDate <= today,
+        finished: (q ?? defaultQuarterDates(i + 1, schoolYear)).endDate < today,
+      })),
+      items: ids.map((studentId, row) => {
+        const marks = views.map((v) => v?.items[row] ?? null)
+        const values = marks.map((m) => m?.value ?? null)
+        return {
+          studentId,
+          quarters: marks,
+          half1: calculatePeriodGrade(values.slice(0, 2)),
+          half2: calculatePeriodGrade(values.slice(2, 4)),
+          year: calculatePeriodGrade(values),
+        }
+      }),
+    }
+  }
+
+  /**
+   * Учитель ставит итоги четвертей сразу всему классу. Все оценки сохраняются вместе или ни одна.
+   * Четверти, которой в школе ещё нет, хватает самой отметки: период создаётся с обычными датами.
+   */
+  async setYear(user: AuthUser, dto: { groupId: string; subjectId: string; marks: YearMark[] }) {
+    if (user.role !== 'TEACHER') throw new ForbiddenException('Итог четверти ставит только учитель')
+    const kindergartenId = await this.loadClass(user, dto.groupId, dto.subjectId)
+    const [scaleMax, students] = await Promise.all([
+      scaleMaxOf(this.prisma, kindergartenId),
+      this.prisma.student.findMany({ where: { groupId: dto.groupId }, select: { id: true } }),
+    ])
+    const inClass = new Set(students.map((s) => s.id))
+    const seen = new Set<string>()
+    for (const m of dto.marks) {
+      if (!inClass.has(m.studentId)) throw new ForbiddenException('Ученик не из этого класса')
+      if (m.value !== null && (!Number.isInteger(m.value) || m.value < 1 || m.value > scaleMax)) {
+        throw new BadRequestException(`Оценка по шкале школы: от 1 до ${scaleMax}`)
+      }
+      const key = `${m.studentId}|${m.quarter}`
+      if (seen.has(key)) throw new BadRequestException('Одна оценка за четверть указана дважды')
+      seen.add(key)
+    }
+
+    const today = schoolToday()
+    const setAt = new Date()
+    await this.prisma.$transaction(async (tx) => {
+      const needed = QUARTER_NUMBERS.filter((n) => dto.marks.some((m) => m.quarter === n && m.value !== null))
+      const quarters = await ensureQuarters(tx, kindergartenId, schoolYearOf(today), needed)
+      for (const n of QUARTER_NUMBERS) {
+        const marks = dto.marks.filter((m) => m.quarter === n)
+        const term = quarters[n - 1]
+        if (marks.length === 0 || !term) continue
+        if (term.startDate > today && marks.some((m) => m.value !== null)) {
+          throw new BadRequestException(`${n} четверть ещё не началась`)
+        }
+        const where = { subjectId: dto.subjectId, termId: term.id }
+        await tx.termGrade.deleteMany({ where: { ...where, studentId: { in: marks.map((m) => m.studentId) } } })
+        await tx.termGrade.createMany({
+          data: marks
+            .filter((m): m is YearMark & { value: number } => m.value !== null)
+            .map((m) => ({ ...where, studentId: m.studentId, value: m.value, setById: user.sub, setAt })),
+        })
+      }
+    })
+    return this.year(user, dto)
   }
 }

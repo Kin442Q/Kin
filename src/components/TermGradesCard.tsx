@@ -16,6 +16,12 @@ function markColor(value: number, scaleMax: number): string {
   return SP.danger
 }
 
+/** Полугодие и год называем на языке человека; имя четверти — как записала школа. */
+function termLabel(t: StudentTermReport['terms'][number]): string {
+  if (t.type === 'HALF') return t.number === 2 ? uiText('2 полугодие') : uiText('1 полугодие')
+  return t.type === 'YEAR' ? uiText('Годовая') : t.name
+}
+
 /**
  * Итоги четвертей для ученика и родителя: по выбранной четверти — предмет и итог с пометкой,
  * поставил ли его учитель или он расчётный. Без данных ничего не рисует.
@@ -34,13 +40,13 @@ export default function TermGradesCard({ report }: { report: StudentTermReport |
           <Segmented
             value={term.id}
             onChange={(v) => setPicked(String(v))}
-            options={terms.map((t) => ({ value: t.id, label: t.name }))}
+            options={terms.map((t) => ({ value: t.id, label: termLabel(t) }))}
           />
         </div>
       )}
       {terms.length === 1 && (
         <Text type="secondary" style={{ display: 'block', marginBottom: 8 }}>
-          {term.name}
+          {termLabel(term)}
         </Text>
       )}
 
@@ -70,6 +76,8 @@ export default function TermGradesCard({ report }: { report: StudentTermReport |
                 <Text type="secondary" style={{ fontSize: 12 }}>
                   {byTeacher
                     ? uiText('Поставил учитель · {0}', dayjs(row.date).format('DD.MM.YYYY'))
+                    : row.parts
+                      ? uiText('По четвертям: {0}', row.parts.join(', '))
                     : row.average !== null
                       ? uiText('Расчётная · средний балл {0}, оценок: {1}', row.average, row.count)
                       : uiText('Расчётная')}

@@ -1,6 +1,7 @@
 import { Body, Controller, Delete, Get, Module, Put, Query, UseGuards } from '@nestjs/common'
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger'
-import { IsInt, IsString, Max, Min } from 'class-validator'
+import { Type } from 'class-transformer'
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsInt, IsString, Max, Min, ValidateIf, ValidateNested } from 'class-validator'
 
 import { Roles } from '../../common/decorators/roles.decorator'
 import { RolesGuard } from '../../common/guards/roles.guard'
@@ -27,6 +28,28 @@ class SetTermGradeDto extends StudentTermGradeQuery {
   @IsInt() @Min(1) @Max(10) value!: number
 }
 
+class YearGradesQuery {
+  @IsString() subjectId!: string
+  @IsString() groupId!: string
+}
+
+class YearMarkDto {
+  @IsString() studentId!: string
+  @IsInt() @Min(1) @Max(4) quarter!: number
+  /** null — убрать оценку учителя. */
+  @ValidateIf((o: YearMarkDto) => o.value !== null)
+  @IsInt() @Min(1) @Max(10) value!: number | null
+}
+
+class SetYearGradesDto extends YearGradesQuery {
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(400)
+  @ValidateNested({ each: true })
+  @Type(() => YearMarkDto)
+  marks!: YearMarkDto[]
+}
+
 @ApiTags('term-grades')
 @ApiBearerAuth()
 @Feature('grades', 'terms')
@@ -40,6 +63,19 @@ class TermGradesController {
   @ApiOperation({ summary: 'Итоги четверти класса по предмету: расчёт и оценка учителя' })
   list(@CurrentUser() user: AuthUser, @Query() query: ClassTermGradesQuery) {
     return this.service.list(user, query)
+  }
+
+  @Get('year')
+  @ApiOperation({ summary: 'Итоговые класса за год: четыре четверти, полугодовые и годовая' })
+  year(@CurrentUser() user: AuthUser, @Query() query: YearGradesQuery) {
+    return this.service.year(user, query)
+  }
+
+  @Put('year')
+  @Roles('TEACHER')
+  @ApiOperation({ summary: 'Поставить итоги четвертей всему классу (только учитель)' })
+  setYear(@CurrentUser() user: AuthUser, @Body() dto: SetYearGradesDto) {
+    return this.service.setYear(user, dto)
   }
 
   @Put()

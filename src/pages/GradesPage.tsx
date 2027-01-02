@@ -15,6 +15,7 @@ import {
   Modal,
   Popconfirm,
   Row,
+  Segmented,
   Select,
   Space,
   Tag,
@@ -35,6 +36,7 @@ import { matchesName } from '../lib/studentSearch'
 import { essayCaption, essayFormula, formatGrade, isEssay } from '../lib/essayGrade'
 import { termGradesApi, type TermGradeItem } from '../api/termGradesApi'
 import TermGradeModal from '../components/TermGradeModal'
+import FinalGradesTable from '../components/FinalGradesTable'
 import JournalSkeleton from '../components/JournalSkeleton'
 import { http } from '../api'
 import {
@@ -148,6 +150,11 @@ export default function GradesPage() {
   const gradesKeyRef = useRef<string | null>(null)
   const gradesRequest = useRef(0)
   const [search, setSearch] = useState('')
+  // «Журнал» — оценки по урокам, «Итоговые» — четверти, полугодия и год всего класса
+  const termsOn = useFeature('terms')
+  const [view, setView] = useState<'journal' | 'finals'>('journal')
+  const finals = termsOn && view === 'finals'
+  const [finalsDirty, setFinalsDirty] = useState(false)
 
   // Учебные периоды (четверти) + выбранная четверть.
   const [terms, setTerms] = useState<TermDto[]>([])
@@ -774,6 +781,18 @@ export default function GradesPage() {
         </SproutCard>
       ) : (
         <>
+          {termsOn && (
+            <Segmented
+              style={{ marginBottom: 12 }}
+              value={view}
+              disabled={finalsDirty}
+              onChange={(v) => setView(v as 'journal' | 'finals')}
+              options={[
+                { value: 'journal', label: uiText("Журнал") },
+                { value: 'finals', label: uiText("Итоговые оценки") },
+              ]}
+            />
+          )}
           {/* Фильтры: класс · предмет · четверть · поиск · даты уроков */}
           <motion.div
             initial={{ opacity: 0, y: 10 }}
@@ -794,6 +813,7 @@ export default function GradesPage() {
                     value={activeGroupId ?? undefined}
                     onChange={(v) => setActiveGroupId(v ?? null)}
                     options={groups.map((g) => ({ value: g.id, label: g.name }))}
+                    disabled={finalsDirty}
                     status={!activeGroupId ? 'warning' : undefined}
                   />
                 </Col>
@@ -809,7 +829,7 @@ export default function GradesPage() {
                     value={activeSubjectId ?? undefined}
                     onChange={(v) => setActiveSubjectId(String(v))}
                     // предметы зависят от класса: пока класс не выбран, выбирать нечего
-                    disabled={!activeGroupId}
+                    disabled={!activeGroupId || finalsDirty}
                     loading={subjectsLoading}
                     status={activeGroupId && !activeSubjectId && !classWithoutSubjects ? 'warning' : undefined}
                     notFoundContent={uiText("В этом классе нет предметов")}
@@ -833,7 +853,7 @@ export default function GradesPage() {
                     }}
                   />
                 </Col>
-                <Col xs={24} sm={12} lg={6}>
+                <Col xs={24} sm={12} lg={6} style={finals ? { display: 'none' } : undefined}>
                   <div style={{ fontSize: 11, color: SP.muted, fontWeight: 700, marginBottom: 4 }}>
                     {" " + uiText("ЧЕТВЕРТЬ") + " "}</div>
                   <Select
@@ -870,7 +890,7 @@ export default function GradesPage() {
                     />
                   </Col>
                 )}
-                <Col xs={24} lg={12}>
+                <Col xs={24} lg={12} style={finals ? { display: 'none' } : undefined}>
                   <div style={{ fontSize: 11, color: SP.muted, fontWeight: 700, marginBottom: 4 }}>
                     {" " + uiText("ДАТЫ УРОКОВ") + " "}</div>
                   <div style={{ display: 'flex', gap: 8 }}>
@@ -925,6 +945,19 @@ export default function GradesPage() {
                         : uiText("Осталось выбрать предмет")
                   }
                   minHeight={220}
+                />
+              ) : finals ? (
+                <FinalGradesTable
+                  groupId={activeGroupId!}
+                  subjectId={activeSubjectId!}
+                  students={visibleChildren}
+                  canGrade={canGrade}
+                  onDirtyChange={setFinalsDirty}
+                  onSaved={() => {
+                    // Итог виден и в журнале; недостающая четверть могла появиться
+                    loadTermGrades()
+                    termsApi.list().then(setTerms).catch(() => {})
+                  }}
                 />
               ) : (
                 <>

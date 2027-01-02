@@ -24,6 +24,7 @@ import { RolesGuard } from '../../common/guards/roles.guard'
 import { CurrentUser } from '../../common/decorators/current-user.decorator'
 import type { AuthUser } from '../../common/types/jwt-payload'
 import { Feature } from '../../common/decorators/feature.decorator'
+import { ensureQuarters, schoolToday, schoolYearOf } from './quarters'
 
 class CreateTermDto {
   @IsString() @MaxLength(60) name!: string
@@ -87,6 +88,14 @@ export class TermsService {
     })
   }
 
+  /** Добавить недостающие четверти (1–4) текущего учебного года. Существующие не меняются. */
+  async createQuarters(user: AuthUser) {
+    const { kindergartenId } = user
+    if (!kindergartenId) throw new ForbiddenException('Не привязан к учреждению')
+    await this.prisma.$transaction((tx) => ensureQuarters(tx, kindergartenId, schoolYearOf(schoolToday())))
+    return this.list(user)
+  }
+
   async update(user: AuthUser, id: string, dto: UpdateTermDto) {
     await this.assertAccess(user, id)
     return this.prisma.term.update({
@@ -146,6 +155,13 @@ class TermsController {
   @Roles('SUPER_ADMIN', 'ADMIN')
   create(@CurrentUser() user: AuthUser, @Body() dto: CreateTermDto) {
     return this.service.create(user, dto)
+  }
+
+  @Post('quarters')
+  @Roles('SUPER_ADMIN', 'ADMIN')
+  @ApiOperation({ summary: 'Добавить недостающие четверти текущего учебного года' })
+  createQuarters(@CurrentUser() user: AuthUser) {
+    return this.service.createQuarters(user)
   }
 
   @Patch(':id')

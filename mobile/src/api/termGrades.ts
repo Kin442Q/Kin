@@ -46,6 +46,10 @@ export interface StudentTermReport {
   terms: Array<{
     id: string
     name: string
+    /** HALF / YEAR — полугодовая и годовая, посчитанные из четвертей; иначе тип периода школы. */
+    type?: string
+    /** Для HALF: 1 или 2. */
+    number?: number
     startDate: string
     endDate: string
     finished: boolean
@@ -56,11 +60,47 @@ export interface StudentTermReport {
       date: string
       average: number | null
       count: number
+      /** Полугодие и год: итоги четвертей, из которых получена оценка. */
+      parts?: number[]
     }>
   }>
 }
 
+export interface PeriodGrade {
+  value: number
+  average: number
+  parts: number[]
+}
+
+/** Итоговые класса за учебный год: четыре четверти, полугодовые и годовая. */
+export interface YearGrades {
+  scaleMax: number
+  /** 2026 — это 2026/27. */
+  schoolYear: number
+  quarters: Array<{
+    number: number
+    /** null — четверти в школе ещё нет: появится при первой сохранённой оценке. */
+    term: { id: string; name: string; startDate: string; endDate: string } | null
+    started: boolean
+    finished: boolean
+  }>
+  items: Array<{
+    studentId: string
+    quarters: (TermGradeItem | null)[]
+    half1: PeriodGrade | null
+    half2: PeriodGrade | null
+    year: PeriodGrade | null
+  }>
+}
+
 export const termGradesApi = {
+  year: (params: { groupId: string; subjectId: string }) =>
+    http.get<YearGrades>('/v1/term-grades/year', { params }).then((r) => r.data),
+  setYear: (dto: {
+    groupId: string
+    subjectId: string
+    marks: { studentId: string; quarter: number; value: number | null }[]
+  }) => http.put<YearGrades>('/v1/term-grades/year', dto).then((r) => r.data),
   list: (params: { termId: string; subjectId: string; groupId: string }) =>
     http.get<ClassTermGrades>('/v1/term-grades', { params }).then((r) => r.data),
   set: (dto: TermGradeKey & { value: number }) =>

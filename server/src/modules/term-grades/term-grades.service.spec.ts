@@ -253,7 +253,7 @@ describe('итоги четвертей для ученика и родител�
     expect(prisma.grade.findMany.mock.calls[0][0].where.studentId).toBe('st1')
     expect(prisma.termGrade.findMany.mock.calls[0][0].where.studentId).toBe('st1')
     expect(res.scaleMax).toBe(5)
-    expect(res.terms.map((t) => t.id)).toEqual(['q1', 'q2']) // будущий период без итогов не показываем
+    expect(res.terms.map((t) => t.id)).toEqual(['q1', 'q2', 'half1-2026']) // будущий период без итогов не показываем; полугодие — из двух четвертей
     expect(res.terms[0].subjects).toEqual([
       expect.objectContaining({ value: 5, source: 'SYSTEM', average: 4.5, count: 2, date: '2026-10-10' }),
     ])

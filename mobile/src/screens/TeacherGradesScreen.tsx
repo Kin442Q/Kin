@@ -30,6 +30,8 @@ import { matchesName } from '../lib/studentSearch'
 import { addDays, dayStatus, findLessonDay, lessonWeekdays, type LessonDayRules } from '../lib/lessonDays'
 import { scheduleApi, type ScheduleLesson } from '../api/schedule'
 import { useMyClasses } from '../lib/useMyClasses'
+import FinalGradesList from '../components/FinalGradesList'
+import SegmentedTabs from '../components/SegmentedTabs'
 import TermGradeSheet from '../components/TermGradeSheet'
 import Btn from '../components/Btn'
 import { termGradesApi, type TermGradeItem } from '../api/termGrades'
@@ -135,6 +137,12 @@ export default function TeacherGradesScreen() {
   const group = classes.find((c) => c.id === groupId) ?? null
   const subject = subjects.find((s) => s.id === activeSubjectId) ?? null
   const ready = !!group && !!subject
+
+  // «Журнал» — оценки по урокам, «Итоговые» — четверти, полугодия и год всего класса
+  const termsOn = hasFeature(user, 'terms')
+  const [view, setView] = useState<'journal' | 'finals'>('journal')
+  const finals = termsOn && view === 'finals'
+  const [finalsVersion, setFinalsVersion] = useState(0)
 
   // Предметы учителя и четверти. Сервер отдаёт учителю только открытые ему предметы.
   const reload = useCallback(async () => {
@@ -619,7 +627,7 @@ export default function TeacherGradesScreen() {
       </View>
 
       <FlatList
-        data={ready ? visibleStudents : []}
+        data={ready && !finals ? visibleStudents : []}
         keyExtractor={(s) => s.id}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={styles.list}
@@ -628,6 +636,7 @@ export default function TeacherGradesScreen() {
             refreshing={refreshing}
             onRefresh={() => {
               setRefreshing(true)
+              setFinalsVersion((v) => v + 1)
               void Promise.all([reload(), reloadClasses(), loadStudents(), reloadGrades(), reloadTermGrades(), reloadAbsences(), loadSchedule()])
             }}
             tintColor={colors.primary}
@@ -635,6 +644,17 @@ export default function TeacherGradesScreen() {
         }
         ListHeaderComponent={
           <View style={{ marginBottom: 12, gap: 14 }}>
+            {termsOn && !noAccess && !noSubjects && (
+              <SegmentedTabs
+                tabs={[
+                  { key: 'journal', label: uiText("Журнал") },
+                  { key: 'finals', label: uiText("Итоговые оценки") },
+                ]}
+                value={view}
+                onChange={setView}
+              />
+            )}
+
             {!noAccess && (
               <View>
                 <Text style={styles.section}>{uiText("Класс")}</Text>
@@ -665,7 +685,7 @@ export default function TeacherGradesScreen() {
               </View>
             )}
 
-            {ready && terms.length > 0 && (
+            {ready && !finals && terms.length > 0 && (
               <View>
                 <Text style={styles.section}>{uiText("Четверть")}</Text>
                 <Dropdown
@@ -689,7 +709,7 @@ export default function TeacherGradesScreen() {
               </View>
             )}
 
-            {ready && !activeTermId && (
+            {ready && !finals && !activeTermId && (
               <View>
                 <Text style={styles.section}>{uiText("Месяц")}</Text>
                 <View style={styles.dayBar}>
@@ -884,6 +904,19 @@ export default function TeacherGradesScreen() {
             <View style={styles.empty}>
               <ActivityIndicator color={colors.primary} />
             </View>
+          ) : finals && visibleStudents.length > 0 ? (
+            <FinalGradesList
+              groupId={group.id}
+              subjectId={subject.id}
+              subjectName={subject.name}
+              students={visibleStudents}
+              version={finalsVersion}
+              onSaved={() => {
+                // Итог виден и в журнале; недостающая четверть могла появиться
+                void reloadTermGrades()
+                schoolApi.listTerms().then(setTerms).catch(() => {})
+              }}
+            />
           ) : students.length > 0 ? (
             <EmptyState title={uiText("Никого не нашли")} />
           ) : (
@@ -893,7 +926,7 @@ export default function TeacherGradesScreen() {
       />
 
       {/* Клавиатура оценок: выбрали ученика — нажали оценку — она сохранилась, выбран следующий */}
-      {ready && shownId && (
+      {ready && !finals && shownId && (
         <View style={styles.keypad}>
           <View style={styles.keypadHead}>
             <View style={{ flex: 1 }}>

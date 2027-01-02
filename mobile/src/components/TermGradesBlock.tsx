@@ -10,6 +10,12 @@ import { themedStyles } from '../theme/themedStyles'
 import { gradeTone } from '../lib/gradeStyle'
 import type { StudentTermReport } from '../api/termGrades'
 
+/** Полугодие и год называем на языке человека; имя четверти — как записала школа. */
+function termLabel(t: StudentTermReport['terms'][number]): string {
+  if (t.type === 'HALF') return t.number === 2 ? uiText('2 полугодие') : uiText('1 полугодие')
+  return t.type === 'YEAR' ? uiText('Годовая') : t.name
+}
+
 /**
  * Итоги четвертей для ученика и родителя: по выбранной четверти — предмет и итог с пометкой,
  * поставил ли его учитель (залитый значок) или он расчётный (пунктирный). Без данных ничего не рисует.
@@ -38,13 +44,13 @@ export default function TermGradesBlock({ report }: { report: StudentTermReport 
                 hitSlop={6}
                 style={[styles.chip, on && styles.chipOn]}
               >
-                <Text style={[styles.chipText, on && styles.chipTextOn]}>{t.name}</Text>
+                <Text style={[styles.chipText, on && styles.chipTextOn]}>{termLabel(t)}</Text>
               </Pressable>
             )
           })}
         </ScrollView>
       ) : (
-        <Text style={styles.note}>{term.name}</Text>
+        <Text style={styles.note}>{termLabel(term)}</Text>
       )}
 
       {term.subjects.map((row) => {
@@ -52,6 +58,8 @@ export default function TermGradesBlock({ report }: { report: StudentTermReport 
         const tone = gradeTone(row.value, report.scaleMax)
         const note = byTeacher
           ? uiText('Поставил учитель · {0}', dayjs(row.date).format('DD.MM.YYYY'))
+          : row.parts
+            ? uiText('По четвертям: {0}', row.parts.join(', '))
           : row.average !== null
             ? uiText('Расчётная · средний балл {0}, оценок: {1}', row.average, row.count)
             : uiText('Расчётная')
